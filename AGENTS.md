@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Card storage goes through the `Repo` interface in `src/lib/store.ts` (localStorage when signed out, per-user RLS table when signed in) so every page works in both modes.
+- Spaced-repetition math lives only in `src/lib/srs.ts` and is covered by `srs.test.ts`; UI never computes intervals itself.
+- External imports use hashed personal API keys (`api_keys`) checked in `/api/public/vocab-import`; never accept session tokens or return card data from that route.
+- PWA is manifest-only (no service worker) to keep previews and updates safe.

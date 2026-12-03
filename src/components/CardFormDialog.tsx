@@ -1,0 +1,66 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { cardInputSchema, type Card, type CardInput } from "@/lib/cards";
+
+const EMPTY: CardInput = { word: "", reading: "", meaning: "", example: "", example_zh: "" };
+
+export function CardFormDialog({
+  open, onOpenChange, card, onSubmit, footer,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  card?: Card | null;
+  onSubmit: (v: CardInput) => Promise<void>;
+  footer?: ReactNode;
+}) {
+  const [v, setV] = useState<CardInput>(EMPTY);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (open) { setV(card ? { word: card.word, reading: card.reading, meaning: card.meaning, example: card.example, example_zh: card.example_zh } : EMPTY); setErr(""); }
+  }, [open, card]);
+
+  const field = (k: keyof CardInput, label: string, multi = false, lang?: string) => (
+    <div className="space-y-1.5">
+      <Label htmlFor={k} className="text-sm">{label}</Label>
+      {multi ? (
+        <Textarea id={k} lang={lang} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} className="min-h-16 text-base" />
+      ) : (
+        <Input id={k} lang={lang} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} className="h-12 text-base" />
+      )}
+    </div>
+  );
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl">
+        <DialogHeader><DialogTitle>{card ? "编辑单词" : "添加单词"}</DialogTitle></DialogHeader>
+        <form
+          className="space-y-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const r = cardInputSchema.safeParse(v);
+            if (!r.success) { setErr("请填写单词（最多 200 字）"); return; }
+            setBusy(true);
+            try { await onSubmit(r.data); onOpenChange(false); }
+            catch (x) { setErr(x instanceof Error ? x.message : "保存失败"); }
+            finally { setBusy(false); }
+          }}
+        >
+          {field("word", "单词 *", false, "ja")}
+          {field("reading", "读音（假名）", false, "ja")}
+          {field("meaning", "中文意思")}
+          {field("example", "日语例句", true, "ja")}
+          {field("example_zh", "例句翻译", true)}
+          {err && <p className="text-sm text-destructive">{err}</p>}
+          <Button type="submit" size="touch" className="w-full" disabled={busy}>{busy ? "保存中…" : "保存"}</Button>
+          {footer}
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
