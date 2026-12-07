@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { cardKey, type Card, type CardInput, type ImportedCard } from "./cards";
 import { SEED_CARDS } from "./seed";
+import { review } from "./srs";
 
 const LS_KEY = "jpnote.cards.v1";
 
@@ -30,6 +31,7 @@ export interface Repo {
   list(): Promise<Card[]>;
   add(input: CardInput): Promise<void>;
   update(id: string, patch: Partial<Card>): Promise<void>;
+  saveReview(card: Card, result: NonNullable<Card["last_result"]>): Promise<Card>;
   remove(id: string): Promise<void>;
   bulkAdd(items: ImportedCard[]): Promise<{ added: number; skipped: number }>;
 }
@@ -39,6 +41,16 @@ export const localRepo: Repo = {
   async add(input) { writeLocal([newCard(input), ...readLocal()]); },
   async update(id, patch) {
     writeLocal(readLocal().map((c) => (c.id === id ? { ...c, ...patch, updated_at: new Date().toISOString() } : c)));
+  },
+  async saveReview(card, result) {
+    const cards = readLocal();
+    const current = cards.find(({ id }) => id === card.id);
+    if (!current) throw new Error("这张词卡已找不到，请返回复习首页");
+
+    const now = new Date();
+    const saved = { ...review(current, result, now), updated_at: now.toISOString() };
+    writeLocal(cards.map((entry) => entry.id === saved.id ? saved : entry));
+    return saved;
   },
   async remove(id) { writeLocal(readLocal().filter((c) => c.id !== id)); },
   async bulkAdd(items) {
@@ -52,6 +64,7 @@ export const localRepo: Repo = {
 
 // ---------- cloud (per-user, protected by row-level security) ----------
 const COLS = "id,word,reading,meaning,example,example_zh,stage,due_at,correct_count,wrong_count,last_result,last_reviewed_at,created_at,updated_at";
+const MAX_REVIEW_SAVE_ATTEMPTS = 3;
 
 export function cloudRepo(userId: string): Repo {
   return {
@@ -74,6 +87,29 @@ export function cloudRepo(userId: string): Repo {
       const { id: _i, created_at: _c, updated_at: _u, ...rest } = patch;
       const { error } = await supabase.from("vocab_cards").update(rest).eq("id", id);
       if (error) throw error.code === "23505" ? new Error("这个单词已经存在") : error;
+    },
+    async saveReview(card, result) {
+      let current = card;
+      for (let attempt = 0; attempt < MAX_REVIEW_SAVE_ATTEMPTS; attempt++) {
+        if (attempt > 0) {
+          const { data: latest, error } = await supabase.from("vocab_cards").select(COLS)
+            .eq("id", card.id).eq("user_id", userId).maybeSingle();
+          if (error) throw error;
+          if (!latest) throw new Error("这张词卡已找不到，请返回复习首页");
+          current = latest as Card;
+        }
+
+        const { stage, due_at, correct_count, wrong_count, last_result, last_reviewed_at } = review(current, result);
+        // A concurrent save changes updated_at. Reload the row and apply this answer to the new state.
+        const { data: saved, error } = await supabase.from("vocab_cards")
+          .update({ stage, due_at, correct_count, wrong_count, last_result, last_reviewed_at })
+          .eq("id", card.id).eq("user_id", userId).eq("updated_at", current.updated_at)
+          .select(COLS).maybeSingle();
+        if (error) throw error;
+        if (saved) return saved as Card;
+      }
+
+      throw new Error("这张词卡刚在其他设备上更新，请再试一次");
     },
     async remove(id) {
       const { error } = await supabase.from("vocab_cards").delete().eq("id", id);
