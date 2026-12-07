@@ -53,3 +53,12 @@ export function isSameDay(iso: string | null, now = new Date()) {
   if (!iso) return false;
   return new Date(iso).toDateString() === now.toDateString();
 }
+
+export function groupDailyReviews<T extends SrsState>(cards: readonly T[], day = new Date()) {
+  const reviewed = cards.filter((card) => isSameDay(card.last_reviewed_at, day));
+  return {
+    reviewed,
+    again: reviewed.filter((card) => card.last_result === "again"),
+    good: reviewed.filter((card) => card.last_result === "good"),
+  };
+}
