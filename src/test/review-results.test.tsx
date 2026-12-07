@@ -2,8 +2,20 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Card } from "@/lib/cards";
-import { localRepo } from "@/lib/store";
+import { cloudRepo, localRepo } from "@/lib/store";
 import { Route } from "@/routes/index";
+
+const cloudFetch = vi.hoisted(() => vi.fn<typeof fetch>());
+
+vi.mock("@/integrations/supabase/client", async () => {
+  const { createClient } = await import("@supabase/supabase-js");
+  return {
+    supabase: createClient("https://vocab.test", "test-key", {
+      auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
+      global: { fetch: cloudFetch },
+    }),
+  };
+});
 
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ session: null, ready: true }),
@@ -66,7 +78,7 @@ describe("daily review results", () => {
 
   it("leaves the current card in place if saving an answer fails", async () => {
     fixture();
-    const save = vi.spyOn(localRepo, "update").mockRejectedValueOnce(new Error("无法保存"));
+    const save = vi.spyOn(localRepo, "saveReview").mockRejectedValueOnce(new Error("无法保存"));
     try {
       fireEvent.click(await screen.findByRole("button", { name: "重练没记住的词" }));
       fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
@@ -83,4 +95,45 @@ describe("daily review results", () => {
       save.mockRestore();
     }
   });
+});
+
+it("preserves both cloud review results when a second device submits a stale copy", async () => {
+  const timestamp = "2026-02-08T00:00:00.000Z";
+  const original: Card = {
+    id: "card-1", word: "復習", reading: "ふくしゅう", meaning: "复习", example: "", example_zh: "",
+    stage: 0, due_at: timestamp, correct_count: 0, wrong_count: 0,
+    last_result: null, last_reviewed_at: null, created_at: timestamp, updated_at: timestamp,
+  };
+  let stored = original;
+  cloudFetch.mockImplementation(async (input, init) => {
+    const { pathname, searchParams } = new URL(String(input));
+    expect(pathname).toBe("/rest/v1/vocab_cards");
+    expect(searchParams.get("id")).toBe("eq.card-1");
+    expect(searchParams.get("user_id")).toBe("eq.user-1");
+
+    if (init?.method === "PATCH") {
+      if (searchParams.get("updated_at") !== `eq.${stored.updated_at}`) return Response.json([]);
+      stored = {
+        ...stored,
+        ...JSON.parse(String(init.body)) as Partial<Card>,
+        updated_at: new Date(Date.parse(stored.updated_at) + 1000).toISOString(),
+      };
+    } else {
+      expect(init?.method).toBe("GET");
+    }
+    return Response.json([stored]);
+  });
+
+  try {
+    const phone = cloudRepo("user-1");
+    const computer = cloudRepo("user-1");
+    const first = await phone.saveReview(original, "good");
+    const second = await computer.saveReview(original, "again");
+
+    expect(first).toMatchObject({ correct_count: 1, wrong_count: 0, stage: 1, last_result: "good" });
+    expect(second).toMatchObject({ correct_count: 1, wrong_count: 1, stage: 0, last_result: "again" });
+    expect(second.updated_at).not.toBe(first.updated_at);
+  } finally {
+    cloudFetch.mockReset();
+  }
 });

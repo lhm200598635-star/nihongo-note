@@ -3,7 +3,6 @@ import { toast } from "sonner";
 import { useAuth } from "./auth";
 import { cloudRepo, localRepo, type Repo } from "./store";
 import type { Card, CardInput, ImportedCard } from "./cards";
-import { review } from "./srs";
 
 export function useRepo(): { repo: Repo; mode: "cloud" | "local"; key: readonly [string, string]; ready: boolean } {
   const { session, ready } = useAuth();
@@ -29,19 +28,11 @@ export function useCardActions() {
   const remove = useMutation({ mutationFn: (id: string) => repo.remove(id), onSuccess: done, onError });
   const bulkAdd = useMutation({ mutationFn: (items: ImportedCard[]) => repo.bulkAdd(items), onSuccess: done, onError });
   const grade = useMutation({
-    mutationFn: async (a: { card: Card; result: "good" | "again" }) => {
-      const n = review(a.card, a.result);
-      const patch = {
-        stage: n.stage, due_at: n.due_at, correct_count: n.correct_count, wrong_count: n.wrong_count,
-        last_result: n.last_result, last_reviewed_at: n.last_reviewed_at,
-      };
-      await repo.update(a.card.id, patch);
-      return { id: a.card.id, patch };
-    },
-    onSuccess: async ({ id, patch }) => {
+    mutationFn: ({ card, result }: { card: Card; result: "good" | "again" }) => repo.saveReview(card, result),
+    onSuccess: async (saved) => {
       await qc.cancelQueries({ queryKey: key });
       qc.setQueryData<Card[]>(key, (cards) =>
-        cards?.map((card) => card.id === id ? { ...card, ...patch } : card),
+        cards?.map((card) => card.id === saved.id ? saved : card),
       );
       void done();
     },
