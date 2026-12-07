@@ -1,0 +1,77 @@
+import { Volume2 } from "lucide-react";
+import { toast } from "sonner";
+import { SpeakButton } from "@/components/SpeakButton";
+import { Button } from "@/components/ui/button";
+import type { Card } from "@/lib/cards";
+import { speakJa } from "@/lib/speech";
+import type { PracticeMode, studyContent } from "@/lib/study";
+
+interface PracticeCardProps {
+  card: Card;
+  content: ReturnType<typeof studyContent>;
+  mode: PracticeMode;
+  flipped: boolean;
+  onFlip: () => void;
+}
+
+export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeCardProps) {
+  const reading = card.reading || card.word;
+  const frame = "paper flex min-h-[22rem] w-full min-w-0 flex-col rounded-3xl p-6";
+
+  if (flipped) {
+    return (
+      <section aria-label="词卡答案" className={`${frame} gap-4`}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p lang="ja" className="font-jp break-words text-4xl font-bold">{card.word}</p>
+            {card.reading && <p lang="ja" className="mt-1 break-words text-lg text-primary">{card.reading}</p>}
+          </div>
+          <SpeakButton text={reading} label="朗读单词" />
+        </div>
+        {content.meaning && <p className="break-words text-xl font-medium">{content.meaning}</p>}
+        {content.example && (
+          <div className="rounded-2xl bg-muted p-4">
+            <div className="flex items-start justify-between gap-2">
+              <p lang="ja" className="font-jp min-w-0 break-words text-lg leading-relaxed">{content.example}</p>
+              <SpeakButton text={content.example} label="朗读例句" size="icon" />
+            </div>
+            {content.exampleZh && <p className="mt-1 break-words text-sm text-muted-foreground">{content.exampleZh}</p>}
+          </div>
+        )}
+        {content.note && (
+          <div className="min-w-0 break-words text-sm text-muted-foreground">
+            <p className="font-medium">{content.source} · {content.note}</p>
+            {content.context && <p className="mt-1 whitespace-pre-line">{content.context}</p>}
+          </div>
+        )}
+        <Button variant="ghost" size="touch" className="mt-auto self-end" onClick={onFlip}>翻回题面</Button>
+      </section>
+    );
+  }
+
+  if (mode === "listening") {
+    return (
+      <div className={`${frame} items-center justify-center gap-4`}>
+        <Button size="xl" onClick={() => {
+          if (!speakJa(reading)) toast.error("此浏览器暂时无法播放日语");
+        }}>
+          <Volume2 aria-hidden="true" />播放日语
+        </Button>
+        <p className="text-center text-sm text-muted-foreground">听完先想一想中文意思。</p>
+      </div>
+    );
+  }
+
+  const chinese = mode === "chinese" && content.meaning.trim() !== "";
+  return (
+    <button type="button" onClick={onFlip}
+      className={`${frame} cursor-pointer items-center justify-center gap-6 text-center focus-visible:outline-2 focus-visible:outline-primary`}>
+      {chinese ? (
+        <p className="max-w-full break-words text-3xl font-bold leading-tight">{content.meaning}</p>
+      ) : (
+        <p lang="ja" className="font-jp max-w-full break-words text-5xl font-bold leading-tight">{card.word}</p>
+      )}
+      <p className="text-sm text-muted-foreground">{chinese ? "先把日语说出来，再翻卡核对。" : "先想读音和意思，再翻卡核对。"}</p>
+    </button>
+  );
+}

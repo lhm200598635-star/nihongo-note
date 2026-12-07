@@ -2,12 +2,16 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, RotateCcw, Sparkles } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
-import { SpeakButton } from "@/components/SpeakButton";
+import { PracticeCard } from "@/components/PracticeCard";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useCardActions, useCards } from "@/lib/useCards";
-import { groupDailyReviews, isDue, nextIntervalDays } from "@/lib/srs";
+import { groupDailyReviews, nextIntervalDays } from "@/lib/srs";
 import { SEED_CARDS } from "@/lib/seed";
+import {
+  dailyPlan, isNewCard, isRememberedAfterMistake, practiceModes, practiceSources, practiceTopics,
+  PRACTICE_LIMIT, readDailyNewCards, saveDailyNewCards, sortForStudy, studyContent, type PracticeMode,
+} from "@/lib/study";
 import type { Card } from "@/lib/cards";
 
 export const Route = createFileRoute("/")({
@@ -111,21 +115,49 @@ function ReviewResults({ groups, onRetry }: {
 }
 
 function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
-  const { cards, loading, mode, isError, refetch } = data;
+  const { cards, loading, mode, scope, isError, refetch } = data;
   const { grade, bulkAdd } = useCardActions();
   const [queue, setQueue] = useState<string[] | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [doneCount, setDoneCount] = useState(0);
+  const [finishedCount, setFinishedCount] = useState(0);
+  const [promptMode, setPromptMode] = useState<PracticeMode>("japanese");
+  const [source, setSource] = useState("");
+  const [topic, setTopic] = useState("");
+  const [lesson, setLesson] = useState("");
+  const [newProgress, setNewProgress] = useState<{ day: string; ids: Set<string> }>();
   const saving = useRef(false);
   const now = useReviewDay();
+  const day = now.toDateString();
+  useEffect(() => {
+    const sync = () => setNewProgress({ day, ids: readDailyNewCards(scope, day) });
+    sync();
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [day, scope]);
+
   const byId = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
-  const due = useMemo(() => cards.filter((c) => isDue(c, now)).sort((a, b) => a.due_at.localeCompare(b.due_at)), [cards, now]);
+  const contentById = useMemo(() => new Map(cards.map((card) => [card.id, studyContent(card)])), [cards]);
+  const lessons = useMemo(() => [...new Set([...contentById.values()].flatMap(({ lesson }) => lesson ? [lesson] : []))]
+    .sort((left, right) => right.localeCompare(left, "zh-Hans", { numeric: true })), [contentById]);
+  const plan = useMemo(() => dailyPlan(cards, now, newProgress?.day === day ? newProgress.ids : new Set()),
+    [cards, now, day, newProgress]);
   const groups = useMemo(() => groupDailyReviews(cards, now), [cards, now]);
+  const scopedPractice = useMemo(() => {
+    if (!source && !topic) return [];
+    const matching = cards.filter((card) => {
+      const details = contentById.get(card.id);
+      return details && (!source || details.source === source) &&
+        (!topic || details.topics.some((label) => label === topic)) && (!lesson || details.lesson === lesson);
+    });
+    return sortForStudy(matching, now).slice(0, PRACTICE_LIMIT);
+  }, [cards, contentById, now, source, topic, lesson]);
   const remaining = queue?.filter((id) => byId.has(id)) ?? [];
-  const start = (list: Card[]) => {
+  const start = (list: readonly Card[]) => {
     setQueue(list.map((card) => card.id));
     setFlipped(false);
     setDoneCount(0);
+    setFinishedCount(0);
   };
   const retry = () => start(groups.again);
 
@@ -154,22 +186,74 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
   const current = byId.get(remaining[0] ?? "");
 
   if (!queue || (remaining.length === 0 && doneCount === 0)) {
+    const dailyCards = [...plan.reviews, ...plan.newCards];
+    const followUps = plan.reviews.filter(isRememberedAfterMistake).length;
     return (
       <div>
         <PageHeader title="今日复习" sub={mode === "cloud" ? "已登录 · 云端同步" : "本机模式 · 登录后可云端保存"} />
-        <div className="paper rounded-3xl p-6">
-          <p className="text-sm text-muted-foreground">今天待复习</p>
-          <p className="mt-1 text-6xl font-bold text-primary">{due.length}</p>
-          <p className="mt-2 text-sm text-muted-foreground">共 {cards.length} 个单词</p>
-          <Button size="xl" className="mt-6 w-full" disabled={due.length === 0}
-            onClick={() => start(due)}>
-            {due.length ? "开始复习" : "今天已全部完成"}
+        <section aria-labelledby="daily-practice" className="paper rounded-3xl p-4 sm:p-6">
+          <h2 id="daily-practice" className="text-lg font-semibold">今日小轮</h2>
+          <p className="mt-2 text-base font-medium">待练旧词 {plan.reviews.length} 个 · 新词 {plan.newCards.length} 个</p>
+          {followUps > 0 && <p className="mt-1 text-sm text-muted-foreground">含 {followUps} 个隔天重测的词</p>}
+          <div role="group" aria-label="选择练习方式" className="mt-4 grid grid-cols-3 gap-2">
+            {practiceModes.map(({ id, label }) => (
+              <Button key={id} size="touch" variant={promptMode === id ? "default" : "soft"}
+                className="h-auto min-h-12 whitespace-normal px-1 py-2 text-sm" aria-pressed={promptMode === id}
+                onClick={() => setPromptMode(id)}>
+                {label}
+              </Button>
+            ))}
+          </div>
+          <Button size="xl" className="mt-4 w-full" disabled={dailyCards.length === 0}
+            onClick={() => start(dailyCards)}>
+            {dailyCards.length ? "开始今日小轮" : "今日小轮已完成"}
           </Button>
-          {due.length === 0 && (
-            <Button asChild variant="soft" size="touch" className="mt-3 w-full"><Link to="/words">浏览词库</Link></Button>
+          {plan.due.length > 0 && plan.due.length !== dailyCards.length && (
+            <Button variant="ghost" size="touch" className="mt-2 w-full" onClick={() => start(plan.due)}>
+              复习全部待练词（{plan.due.length}）
+            </Button>
           )}
-        </div>
+          {plan.due.length === 0 && (
+            <Button asChild variant="ghost" size="touch" className="mt-2 w-full"><Link to="/words">浏览词库</Link></Button>
+          )}
+        </section>
         <ReviewResults groups={groups} onRetry={retry} />
+        <section aria-labelledby="topic-practice" className="paper mt-4 rounded-3xl p-4 sm:p-6">
+          <h2 id="topic-practice" className="text-lg font-semibold">按来源或场景练习</h2>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <label className="min-w-0 text-sm text-muted-foreground">
+              来源
+              <select className="mt-1 h-12 w-full min-w-0 rounded-xl border bg-background px-2 text-base text-foreground"
+                value={source} onChange={(event) => { setSource(event.target.value); setLesson(""); }}>
+                <option value="">全部来源</option>
+                {practiceSources.map((name) => <option key={name}>{name}</option>)}
+              </select>
+            </label>
+            <label className="min-w-0 text-sm text-muted-foreground">
+              场景
+              <select className="mt-1 h-12 w-full min-w-0 rounded-xl border bg-background px-2 text-base text-foreground"
+                value={topic} onChange={(event) => setTopic(event.target.value)}>
+                <option value="">全部场景</option>
+                {practiceTopics.map((name) => <option key={name}>{name}</option>)}
+              </select>
+            </label>
+          </div>
+          {source === practiceSources[0] && lessons.length > 0 && (
+            <label className="mt-3 block text-sm text-muted-foreground">
+              上课日期
+              <select className="mt-1 h-12 w-full min-w-0 rounded-xl border bg-background px-2 text-base text-foreground"
+                value={lesson} onChange={(event) => setLesson(event.target.value)}>
+                <option value="">全部课堂</option>
+                {lessons.map((name) => <option key={name}>{name}</option>)}
+              </select>
+            </label>
+          )}
+          {(source || topic) && (scopedPractice.length ? (
+            <Button variant="soft" size="touch" className="mt-3 w-full" onClick={() => start(scopedPractice)}>
+              练这一组（{scopedPractice.length} 张）
+            </Button>
+          ) : <p className="mt-3 text-sm text-muted-foreground">这组暂时没有词卡。</p>)}
+        </section>
       </div>
     );
   }
@@ -181,7 +265,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
         <div className="paper rounded-3xl p-8 text-center">
           <Sparkles className="mx-auto size-10 text-primary" />
           <p className="mt-3 text-xl font-bold">复习完成！</p>
-          <p className="mt-1 text-muted-foreground">本轮共复习 {doneCount} 次</p>
+          <p className="mt-1 text-muted-foreground">答对 {finishedCount} 个词 · 作答 {doneCount} 次</p>
           <Button size="touch" className="mt-6 w-full" onClick={() => setQueue(null)}>返回</Button>
         </div>
         <ReviewResults groups={groups} onRetry={retry} />
@@ -189,15 +273,24 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
     );
   }
 
-  const total = doneCount + remaining.length;
+  const total = finishedCount + remaining.length;
   const answer = async (result: "good" | "again") => {
     if (saving.current) return;
     saving.current = true;
     try {
-      await grade.mutateAsync({ card: current, result });
+      const saved = await grade.mutateAsync({ card: current, result });
+      if (isNewCard(current) && saved.last_reviewed_at) {
+        const savedDay = new Date(saved.last_reviewed_at).toDateString();
+        const ids = readDailyNewCards(scope, savedDay);
+        if (newProgress?.day === savedDay) newProgress.ids.forEach((id) => ids.add(id));
+        ids.add(saved.id);
+        saveDailyNewCards(scope, savedDay, ids);
+        setNewProgress({ day: savedDay, ids });
+      }
       const [, ...rest] = remaining;
       setQueue(result === "again" ? [...rest, current.id] : rest);
       setDoneCount((n) => n + 1);
+      if (result === "good") setFinishedCount((count) => count + 1);
       setFlipped(false);
     } catch {
       // The mutation shows the error. Keep this card in place so the answer can be retried.
@@ -211,35 +304,9 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
       <PageHeader title="今日复习" sub={`剩余 ${remaining.length}`} right={
         <Button variant="ghost" size="touch" disabled={grade.isPending} onClick={() => setQueue(null)}>结束</Button>
       } />
-      <Progress value={(doneCount / total) * 100} className="mb-4 h-2" />
-
-      <div className="flip" onClick={() => setFlipped((f) => !f)} role="button" aria-label={flipped ? "翻回正面" : "点击翻看答案"} tabIndex={0}>
-        <div className={`flip-inner relative min-h-[22rem] ${flipped ? "is-flipped" : ""}`}>
-          <div className="flip-face paper absolute inset-0 flex flex-col items-center justify-center rounded-3xl p-6">
-            <p lang="ja" className="font-jp text-center text-5xl font-bold leading-tight">{current.word}</p>
-            <p className="mt-6 text-sm text-muted-foreground">点击卡片查看答案</p>
-          </div>
-          <div className="flip-face flip-back paper absolute inset-0 flex flex-col rounded-3xl p-6">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p lang="ja" className="font-jp text-4xl font-bold">{current.word}</p>
-                <p lang="ja" className="mt-1 text-lg text-primary">{current.reading}</p>
-              </div>
-              <SpeakButton text={current.reading || current.word} label="朗读单词" />
-            </div>
-            <p className="mt-4 text-xl font-medium">{current.meaning}</p>
-            {current.example && (
-              <div className="mt-auto rounded-2xl bg-muted p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <p lang="ja" className="font-jp text-lg leading-relaxed">{current.example}</p>
-                  <SpeakButton text={current.example} label="朗读例句" size="icon" />
-                </div>
-                <p className="mt-1 text-sm text-muted-foreground">{current.example_zh}</p>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+      <Progress value={(finishedCount / total) * 100} className="mb-4 h-2" />
+      <PracticeCard card={current} content={contentById.get(current.id) ?? studyContent(current)}
+        mode={promptMode} flipped={flipped} onFlip={() => setFlipped((value) => !value)} />
 
       {flipped ? (
         <div className="mt-5 grid grid-cols-2 gap-3">
