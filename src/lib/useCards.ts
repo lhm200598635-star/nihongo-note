@@ -5,7 +5,7 @@ import { cloudRepo, localRepo, type Repo } from "./store";
 import type { Card, CardInput, ImportedCard } from "./cards";
 import { review } from "./srs";
 
-export function useRepo(): { repo: Repo; mode: "cloud" | "local"; key: readonly unknown[]; ready: boolean } {
+export function useRepo(): { repo: Repo; mode: "cloud" | "local"; key: readonly [string, string]; ready: boolean } {
   const { session, ready } = useAuth();
   const uid = session?.user.id;
   return uid
@@ -16,7 +16,7 @@ export function useRepo(): { repo: Repo; mode: "cloud" | "local"; key: readonly 
 export function useCards() {
   const { repo, key, ready, mode } = useRepo();
   const q = useQuery({ queryKey: key, queryFn: () => repo.list(), enabled: ready });
-  return { ...q, cards: q.data ?? [], mode, loading: !ready || q.isPending };
+  return { ...q, cards: q.data ?? [], mode, scope: key[1], loading: !ready || q.isPending };
 }
 
 export function useCardActions() {
@@ -31,12 +31,21 @@ export function useCardActions() {
   const grade = useMutation({
     mutationFn: async (a: { card: Card; result: "good" | "again" }) => {
       const n = review(a.card, a.result);
-      await repo.update(a.card.id, {
+      const patch = {
         stage: n.stage, due_at: n.due_at, correct_count: n.correct_count, wrong_count: n.wrong_count,
         last_result: n.last_result, last_reviewed_at: n.last_reviewed_at,
-      });
+      };
+      await repo.update(a.card.id, patch);
+      return { id: a.card.id, patch };
     },
-    onSuccess: done, onError,
+    onSuccess: async ({ id, patch }) => {
+      await qc.cancelQueries({ queryKey: key });
+      qc.setQueryData<Card[]>(key, (cards) =>
+        cards?.map((card) => card.id === id ? { ...card, ...patch } : card),
+      );
+      void done();
+    },
+    onError,
   });
   return { add, update, remove, bulkAdd, grade };
 }
