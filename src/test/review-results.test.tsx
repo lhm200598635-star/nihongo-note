@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Card } from "@/lib/cards";
 import { cloudRepo, localRepo } from "@/lib/store";
+import * as speech from "@/lib/speech";
+import { DAILY_NEW_LIMIT, DAILY_REVIEW_LIMIT, dailyPlan, readDailyNewCards } from "@/lib/study";
 import { Route } from "@/routes/index";
 
 const cloudFetch = vi.hoisted(() => vi.fn<typeof fetch>());
@@ -24,6 +26,15 @@ vi.mock("@/lib/auth", () => ({
 const storageKey = "jpnote.cards.v1";
 const ReviewPage = Route.options.component;
 
+function makeCard(word: string, timestamp: string, patch: Partial<Card> = {}): Card {
+  return {
+    id: word, word, reading: "", meaning: "", example: "", example_zh: "",
+    stage: 0, due_at: timestamp, correct_count: 0, wrong_count: 0,
+    last_result: null, last_reviewed_at: null, created_at: timestamp, updated_at: timestamp,
+    ...patch,
+  };
+}
+
 function fixture() {
   if (!ReviewPage) throw new Error("The review route has no component");
   const today = new Date();
@@ -32,16 +43,15 @@ function fixture() {
   const tomorrow = new Date(today);
   tomorrow.setDate(tomorrow.getDate() + 1);
 
-  const card = (word: string, last_result: Card["last_result"], last_reviewed_at: string | null): Card => ({
-    id: word, word, reading: "", meaning: "", example: "", example_zh: "",
-    stage: 0, due_at: tomorrow.toISOString(), correct_count: 0, wrong_count: 0,
-    last_result, last_reviewed_at, created_at: today.toISOString(), updated_at: today.toISOString(),
-  });
+  const dueTomorrow = tomorrow.toISOString();
   localStorage.setItem(storageKey, JSON.stringify([
-    card("自習", "again", today.toISOString()),
-    card("復習", "good", today.toISOString()),
-    card("昨日", "again", yesterday.toISOString()),
-    { ...card("未学習", null, null), due_at: today.toISOString() },
+    makeCard("自習", dueTomorrow, { last_result: "again", last_reviewed_at: today.toISOString() }),
+    makeCard("復習", dueTomorrow, { last_result: "good", last_reviewed_at: today.toISOString() }),
+    makeCard("昨日", dueTomorrow, { last_result: "again", last_reviewed_at: yesterday.toISOString() }),
+    makeCard("未学習", today.toISOString(), {
+      meaning: "还没学过\n【Preply 2026-12-01 原文】まだ勉強していません。",
+      example: "未学習の単語を確認します。",
+    }),
   ]));
 
   render(
@@ -95,6 +105,58 @@ describe("daily review results", () => {
       save.mockRestore();
     }
   });
+
+  it("keeps the classroom context on the answer side in Chinese recall practice", async () => {
+    fixture();
+    await screen.findByRole("heading", { name: "今日小轮" });
+    fireEvent.click(screen.getByRole("button", { name: "看中文说日语" }));
+    fireEvent.change(screen.getByLabelText("来源"), { target: { value: "Chika 老师课堂" } });
+    fireEvent.change(screen.getByLabelText("上课日期"), { target: { value: "2026-12-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "练这一组（1 张）" }));
+
+    expect(screen.getByText("还没学过")).toBeInTheDocument();
+    expect(screen.queryByText("まだ勉強していません。")).not.toBeInTheDocument();
+    expect(screen.queryByText("未学習", { exact: true })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
+    expect(screen.getByText("まだ勉強していません。")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "记住了" }));
+    await screen.findByText("答对 1 个词 · 作答 1 次");
+    expect(readDailyNewCards("local", new Date().toDateString()).has("未学習")).toBe(true);
+  });
+
+  it("keeps the written answer hidden until the learner reveals it in listening mode", async () => {
+    fixture();
+    const speak = vi.spyOn(speech, "speakJa").mockReturnValue(true);
+    try {
+      fireEvent.click(await screen.findByRole("button", { name: "听音猜意思" }));
+      fireEvent.click(screen.getByRole("button", { name: "开始今日小轮" }));
+      expect(screen.queryByText("未学習", { exact: true })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "播放日语" }));
+      expect(speak).toHaveBeenCalledWith("未学習");
+      fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
+      expect(screen.getByText("未学習", { exact: true })).toBeInTheDocument();
+    } finally {
+      speak.mockRestore();
+    }
+  });
+});
+
+it("gives tomorrow's missed-then-remembered card priority and caps the daily workload", () => {
+  const today = new Date(2026, 11, 8, 12);
+  const yesterday = new Date(2026, 11, 7, 12);
+  const old = Array.from({ length: 30 }, (_, i) => makeCard(`old-${i}`, yesterday.toISOString(), {
+    stage: 2, correct_count: 2, last_result: "good", last_reviewed_at: yesterday.toISOString(),
+  }));
+  const fresh = Array.from({ length: 12 }, (_, i) => makeCard(`new-${i}`, today.toISOString()));
+  const missedYesterday = makeCard("重ねる", today.toISOString(), {
+    stage: 1, correct_count: 1, wrong_count: 1, last_result: "good", last_reviewed_at: yesterday.toISOString(),
+  });
+  const cards = [...old, ...fresh, missedYesterday];
+  const plan = dailyPlan(cards, today, new Set(["new-studied-earlier"]));
+
+  expect(plan.reviews).toHaveLength(DAILY_REVIEW_LIMIT);
+  expect(plan.reviews[0]).toBe(missedYesterday);
+  expect(plan.newCards).toHaveLength(DAILY_NEW_LIMIT - 1);
 });
 
 it("preserves both cloud review results when a second device submits a stale copy", async () => {
