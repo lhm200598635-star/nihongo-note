@@ -1,0 +1,120 @@
+import type { Card } from "./cards";
+import { isDue, isSameDay } from "./srs";
+
+export const DAILY_REVIEW_LIMIT = 20;
+export const DAILY_NEW_LIMIT = 8;
+export const PRACTICE_LIMIT = 20;
+
+export const practiceModes = [
+  { id: "japanese", label: "看日语" },
+  { id: "chinese", label: "看中文说日语" },
+  { id: "listening", label: "听音猜意思" },
+] as const;
+
+export type PracticeMode = (typeof practiceModes)[number]["id"];
+
+export const practiceSources = ["Chika 老师课堂", "每周学习对话", "其他词卡"] as const;
+
+const topicPatterns = [
+  ["交通出行", /最寄り|改札|乗り換え|駐輪|地下鉄|定期券|バス停|終電|車站|地铁|换乘|停车|末班车|车票/],
+  ["购物餐饮", /買い物|会計|マイバッグ|レジ袋|レシート|お釣り|注文|定食|おかわり|テイクアウト|购物|结账|点餐|菜单|超市|餐厅|打包|找零|收据/],
+  ["打工面试", /アルバイト|求人|採用|面接|応募|選考|勤務|履歴書|給与|シフト|兼职|打工|招聘|录用|面试|简历|排班|工资/],
+  ["学校学习", /授業|自習|宿題|教科書|試験|放課後|文法|教室|课堂|自习|作业|课本|考试|放学|语法|教室/],
+  ["日剧和口语", /ドラマ|台詞|セリフ|定番|関西弁|口癖|日剧|台词|方言|口语|对白|口头禅/],
+  ["音乐和演出", /ギター|ベース|伴奏|旋律|楽器|ステージ|リハーサル|和音|吹奏楽|吉他|贝斯|伴奏|旋律|乐器|音乐|彩排|舞台/],
+] as const;
+
+export const practiceTopics = topicPatterns.map(([topic]) => topic);
+
+function splitSource(text: string) {
+  const marker = /【(Preply[^】]*|每周[^】]*学习语境)】/i.exec(text);
+  const name = marker?.[1];
+  if (!marker || !name) return { text };
+
+  return {
+    text: text.slice(0, marker.index).trimEnd(),
+    source: name.startsWith("每周") ? practiceSources[1] : practiceSources[0],
+    note: name,
+    context: text.slice(marker.index + marker[0].length).trim(),
+  };
+}
+
+export function studyContent(card: Pick<Card, "word" | "meaning" | "example" | "example_zh">) {
+  const meaning = splitSource(card.meaning);
+  const example = splitSource(card.example);
+  const exampleZh = splitSource(card.example_zh);
+  const origin = [meaning, example, exampleZh].find((part) => part.source);
+  const topicText = [card.word, meaning.text, example.text, exampleZh.text, origin?.context].join(" ");
+
+  return {
+    meaning: meaning.text,
+    example: example.text,
+    exampleZh: exampleZh.text,
+    source: origin?.source ?? practiceSources[2],
+    lesson: origin?.source === practiceSources[0]
+      ? origin.note?.replace(/^Preply\s*/i, "").replace(/\s*原文$/, "").trim()
+      : undefined,
+    note: origin?.note,
+    context: origin?.context,
+    topics: topicPatterns.filter(([, pattern]) => pattern.test(topicText)).map(([name]) => name),
+  };
+}
+
+export function isNewCard(card: Card) {
+  return !card.last_reviewed_at && !card.last_result && card.stage === 0 &&
+    card.correct_count === 0 && card.wrong_count === 0;
+}
+
+export function isRememberedAfterMistake(card: Card) {
+  return card.stage === 1 && card.last_result === "good" && card.wrong_count > 0;
+}
+
+function reviewPriority(card: Card) {
+  if (card.last_result === "again") return 0;
+  if (isRememberedAfterMistake(card)) return 1;
+  if (isNewCard(card)) return 3;
+  return 2;
+}
+
+export function sortForStudy(cards: readonly Card[], now: Date) {
+  return [...cards].sort((left, right) =>
+    Number(isSameDay(left.last_reviewed_at, now)) - Number(isSameDay(right.last_reviewed_at, now)) ||
+    reviewPriority(left) - reviewPriority(right) ||
+    left.due_at.localeCompare(right.due_at),
+  );
+}
+
+export function dailyPlan(cards: readonly Card[], now: Date, newReviewed: ReadonlySet<string>) {
+  const due = sortForStudy(cards.filter((card) => isDue(card, now)), now);
+  const oldReviewed = cards.filter((card) =>
+    isSameDay(card.last_reviewed_at, now) && !newReviewed.has(card.id),
+  ).length;
+  const dueOld = due.filter((card) => !isNewCard(card));
+  const retry = dueOld.filter((card) => isSameDay(card.last_reviewed_at, now) && card.last_result === "again");
+  const old = dueOld.filter((card) => !isSameDay(card.last_reviewed_at, now));
+  const leftForOld = Math.min(DAILY_REVIEW_LIMIT - retry.length, DAILY_REVIEW_LIMIT - oldReviewed);
+  const reviews = [...retry.slice(0, DAILY_REVIEW_LIMIT), ...old.slice(0, Math.max(0, leftForOld))];
+  const newCards = due.filter(isNewCard).slice(0, Math.max(0, DAILY_NEW_LIMIT - newReviewed.size));
+
+  return { due, reviews, newCards };
+}
+
+export function readDailyNewCards(scope: string, day: string): Set<string> {
+  try {
+    const entry = JSON.parse(window.localStorage.getItem(`jpnote.new-today.${scope}`) ?? "null");
+    if (entry?.day === day && Array.isArray(entry.ids)) {
+      return new Set<string>(entry.ids.filter((id: unknown) => typeof id === "string"));
+    }
+  } catch {
+    // The plan can still run in memory when browser storage is unavailable.
+  }
+  return new Set();
+}
+
+export function saveDailyNewCards(scope: string, day: string, ids: ReadonlySet<string>) {
+  try {
+    window.localStorage.setItem(`jpnote.new-today.${scope}`, JSON.stringify({ day, ids: [...ids] }));
+  } catch {
+    // Continue the current session when browser storage is unavailable.
+  }
+}
