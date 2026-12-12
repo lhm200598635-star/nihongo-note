@@ -100,6 +100,42 @@ export type Database = {
         }
         Relationships: []
       }
+      vocab_review_events: {
+        Row: {
+          card_id: string
+          created_at: string
+          id: string
+          result: string
+          reviewed_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          card_id: string
+          created_at?: string
+          id?: string
+          result: string
+          reviewed_at: string
+          user_id: string
+        }
+        Update: {
+          card_id?: string
+          created_at?: string
+          id?: string
+          result?: string
+          reviewed_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vocab_review_events_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "vocab_cards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never

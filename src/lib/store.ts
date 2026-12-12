@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import { cardKey, type Card, type CardInput, type ImportedCard } from "./cards";
+import { cardKey, type Card, type CardInput, type ImportedCard, type ReviewEvent } from "./cards";
 import { SEED_CARDS } from "./seed";
 import { review } from "./srs";
 
@@ -25,10 +25,29 @@ function readLocal(): Card[] {
   try { return JSON.parse(raw) as Card[]; } catch { return []; }
 }
 function writeLocal(cards: Card[]) { localStorage.setItem(LS_KEY, JSON.stringify(cards)); }
+const LS_HISTORY_KEY = "jpnote.review-events.v1";
+function readLocalReviewEvents(): ReviewEvent[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LS_HISTORY_KEY) ?? "[]") as unknown;
+    return Array.isArray(parsed) ? parsed as ReviewEvent[] : [];
+  } catch { return []; }
+}
+function writeLocalReviewEvents(events: ReviewEvent[]) {
+  localStorage.setItem(LS_HISTORY_KEY, JSON.stringify(events));
+}
+function preserveLocalReview(card: Card) {
+  if (!card.last_reviewed_at || !card.last_result) return;
+  const events = readLocalReviewEvents();
+  if (events.some((event) => event.card_id === card.id && event.reviewed_at === card.last_reviewed_at)) return;
+  writeLocalReviewEvents([...events, {
+    id: crypto.randomUUID(), card_id: card.id, result: card.last_result, reviewed_at: card.last_reviewed_at,
+  }]);
+}
 export function localCards(): Card[] { return typeof window === "undefined" ? [] : readLocal(); }
 
 export interface Repo {
   list(): Promise<Card[]>;
+  listReviewEvents(): Promise<ReviewEvent[]>;
   add(input: CardInput): Promise<void>;
   update(id: string, patch: Partial<Card>): Promise<void>;
   saveReview(card: Card, result: NonNullable<Card["last_result"]>): Promise<Card>;
@@ -38,6 +57,7 @@ export interface Repo {
 
 export const localRepo: Repo = {
   async list() { return readLocal(); },
+  async listReviewEvents() { return readLocalReviewEvents(); },
   async add(input) { writeLocal([newCard(input), ...readLocal()]); },
   async update(id, patch) {
     writeLocal(readLocal().map((c) => (c.id === id ? { ...c, ...patch, updated_at: new Date().toISOString() } : c)));
@@ -48,8 +68,12 @@ export const localRepo: Repo = {
     if (!current) throw new Error("这张词卡已找不到，请返回复习首页");
 
     const now = new Date();
+    preserveLocalReview(current);
     const saved = { ...review(current, result, now), updated_at: now.toISOString() };
     writeLocal(cards.map((entry) => entry.id === saved.id ? saved : entry));
+    writeLocalReviewEvents([...readLocalReviewEvents(), {
+      id: crypto.randomUUID(), card_id: current.id, result, reviewed_at: now.toISOString(),
+    }]);
     return saved;
   },
   async remove(id) { writeLocal(readLocal().filter((c) => c.id !== id)); },
@@ -64,6 +88,7 @@ export const localRepo: Repo = {
 
 // ---------- cloud (per-user, protected by row-level security) ----------
 const COLS = "id,word,reading,meaning,example,example_zh,stage,due_at,correct_count,wrong_count,last_result,last_reviewed_at,created_at,updated_at";
+const REVIEW_COLS = "id,card_id,result,reviewed_at";
 const MAX_REVIEW_SAVE_ATTEMPTS = 3;
 
 export function cloudRepo(userId: string): Repo {
@@ -75,6 +100,17 @@ export function cloudRepo(userId: string): Repo {
           .order("created_at", { ascending: false }).range(from, from + 999);
         if (error) throw error;
         all.push(...(data as Card[]));
+        if (data.length < 1000) break;
+      }
+      return all;
+    },
+    async listReviewEvents() {
+      const all: ReviewEvent[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase.from("vocab_review_events").select(REVIEW_COLS)
+          .eq("user_id", userId).order("reviewed_at", { ascending: false }).range(from, from + 999);
+        if (error) throw error;
+        all.push(...(data as ReviewEvent[]));
         if (data.length < 1000) break;
       }
       return all;

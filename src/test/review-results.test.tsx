@@ -35,7 +35,7 @@ function makeCard(word: string, timestamp: string, patch: Partial<Card> = {}): C
   };
 }
 
-function fixture() {
+function fixture(initialCards?: Card[]) {
   if (!ReviewPage) throw new Error("The review route has no component");
   const today = new Date();
   const yesterday = new Date(today);
@@ -44,7 +44,7 @@ function fixture() {
   tomorrow.setDate(tomorrow.getDate() + 1);
 
   const dueTomorrow = tomorrow.toISOString();
-  localStorage.setItem(storageKey, JSON.stringify([
+  localStorage.setItem(storageKey, JSON.stringify(initialCards ?? [
     makeCard("自習", dueTomorrow, { last_result: "again", last_reviewed_at: today.toISOString() }),
     makeCard("復習", dueTomorrow, { last_result: "good", last_reviewed_at: today.toISOString() }),
     makeCard("昨日", dueTomorrow, { last_result: "again", last_reviewed_at: yesterday.toISOString() }),
@@ -84,6 +84,40 @@ describe("daily review results", () => {
     expect(completed.queryByText("昨日")).not.toBeInTheDocument();
     const cards = JSON.parse(localStorage.getItem(storageKey) ?? "[]") as Card[];
     expect(cards.find((card) => card.word === "自習")).toMatchObject({ last_result: "good", correct_count: 1 });
+  });
+
+  it("keeps yesterday's snapshot unchanged when a historical word is reviewed again today", async () => {
+    fixture();
+    const history = within(await screen.findByRole("region", { name: "历史学习记录（不含今日）" }));
+    expect(history.getByText("已复习").parentElement).toHaveTextContent("1");
+    expect(history.getByRole("button", { name: "没记住 1" })).toBeInTheDocument();
+    expect(history.getByRole("button", { name: "记住 0" })).toBeInTheDocument();
+
+    fireEvent.click(await history.findByRole("button", { name: "开始复习这组（1 个）" }));
+    expect(screen.getByText("昨日")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
+    fireEvent.click(screen.getByRole("button", { name: "记住了" }));
+    await screen.findByText("答对 1 个词 · 作答 1 次");
+
+    const completed = within(screen.getByRole("region", { name: "历史学习记录（不含今日）" }));
+    expect(completed.getByText("已复习").parentElement).toHaveTextContent("1");
+    expect(completed.getByRole("button", { name: "没记住 1" })).toBeInTheDocument();
+    expect(completed.getByRole("button", { name: "记住 0" })).toBeInTheDocument();
+    expect(completed.getByText("昨日")).toBeInTheDocument();
+    const events = JSON.parse(localStorage.getItem("jpnote.review-events.v1") ?? "[]") as {
+      card_id: string; result: string; reviewed_at: string;
+    }[];
+    expect(events).toHaveLength(2);
+    expect(events.filter(({ card_id }) => card_id === "昨日").map(({ result }) => result).sort()).toEqual(["again", "good"]);
+  });
+
+  it("shows an empty historical state without counting never-studied words", async () => {
+    fixture([makeCard("未学習", new Date().toISOString())]);
+    const history = within(await screen.findByRole("region", { name: "历史学习记录（不含今日）" }));
+    expect(await history.findByText("暂无可确认的历史复习记录，从未学习的单词不计入。")).toBeInTheDocument();
+    expect(history.getByText("已复习").parentElement).toHaveTextContent("0");
+    expect(history.getByRole("button", { name: "没记住 0" })).toBeInTheDocument();
+    expect(history.getByRole("button", { name: "记住 0" })).toBeInTheDocument();
   });
 
   it("leaves the current card in place if saving an answer fails", async () => {
@@ -195,6 +229,27 @@ it("preserves both cloud review results when a second device submits a stale cop
     expect(first).toMatchObject({ correct_count: 1, wrong_count: 0, stage: 1, last_result: "good" });
     expect(second).toMatchObject({ correct_count: 1, wrong_count: 1, stage: 0, last_result: "again" });
     expect(second.updated_at).not.toBe(first.updated_at);
+  } finally {
+    cloudFetch.mockReset();
+  }
+});
+
+it("keeps cloud history reads isolated by account", async () => {
+  const requestedUsers: string[] = [];
+  cloudFetch.mockImplementation(async (input) => {
+    const url = new URL(String(input));
+    expect(url.pathname).toBe("/rest/v1/vocab_review_events");
+    const user = url.searchParams.get("user_id");
+    requestedUsers.push(user ?? "");
+    return Response.json(user === "eq.user-a" ? [{
+      id: "event-a", card_id: "card-a", result: "good", reviewed_at: "2026-02-08T00:00:00.000Z",
+    }] : []);
+  });
+
+  try {
+    await expect(cloudRepo("user-a").listReviewEvents()).resolves.toHaveLength(1);
+    await expect(cloudRepo("user-b").listReviewEvents()).resolves.toHaveLength(0);
+    expect(requestedUsers).toEqual(["eq.user-a", "eq.user-b"]);
   } finally {
     cloudFetch.mockReset();
   }

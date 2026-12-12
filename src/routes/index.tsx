@@ -5,8 +5,9 @@ import { PageHeader } from "@/components/AppShell";
 import { PracticeCard } from "@/components/PracticeCard";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { useCardActions, useCards } from "@/lib/useCards";
-import { groupDailyReviews, nextIntervalDays } from "@/lib/srs";
+import { useCardActions, useCards, useReviewHistory } from "@/lib/useCards";
+import { nextIntervalDays } from "@/lib/srs";
+import { groupTodayReviews, historicalReviewGroups, nextTokyoDayStart, type ReviewGroups } from "@/lib/history";
 import { SEED_CARDS } from "@/lib/seed";
 import {
   dailyPlan, isNewCard, isRememberedAfterMistake, practiceModes, practiceSources, practiceTopics,
@@ -41,8 +42,7 @@ function useReviewDay() {
       window.clearTimeout(timer);
       const current = new Date();
       setNow(current);
-      const tomorrow = new Date(current);
-      tomorrow.setHours(24, 0, 0, 0);
+      const tomorrow = nextTokyoDayStart(current);
       timer = window.setTimeout(sync, tomorrow.getTime() - current.getTime());
     };
     sync();
@@ -64,7 +64,7 @@ const resultFilters = [
 ] as const;
 
 function ReviewResults({ groups, onRetry }: {
-  groups: ReturnType<typeof groupDailyReviews<Card>>;
+  groups: ReviewGroups;
   onRetry: () => void;
 }) {
   const [filter, setFilter] = useState<(typeof resultFilters)[number]["id"]>("again");
@@ -114,8 +114,72 @@ function ReviewResults({ groups, onRetry }: {
   );
 }
 
+function HistoryResults({ groups, loading, isError, onReload, onReview }: {
+  groups: ReviewGroups;
+  loading: boolean;
+  isError: boolean;
+  onReload: () => void;
+  onReview: (cards: readonly Card[]) => void;
+}) {
+  const [filter, setFilter] = useState<"again" | "good">("again");
+  const list = groups[filter];
+  return (
+    <section aria-label="历史学习记录（不含今日）" className="paper mt-4 rounded-3xl p-4 sm:p-6">
+      <h2 className="text-lg font-semibold">历史学习记录<span className="font-normal">（不含今日）</span></h2>
+      <p className="mt-2 text-sm text-muted-foreground">截至日本时间今日零点，每词只计最近一次有效结果。</p>
+      <div role="group" aria-label="历史结果筛选" className="mt-3 grid grid-cols-3 gap-2">
+        <div className="flex min-h-11 flex-col justify-center rounded-xl border bg-background px-1 py-2 text-center">
+          <span className="text-sm">已复习</span>
+          <span className="text-lg tabular-nums">{groups.reviewed.length}</span>
+        </div>
+        {([{ id: "again", label: "没记住" }, { id: "good", label: "记住" }] as const).map(({ id, label }) => (
+          <Button key={id} variant={filter === id ? "default" : "soft"} size="touch"
+            className="h-auto min-h-11 flex-col gap-0 px-1 py-2"
+            aria-pressed={filter === id} onClick={() => setFilter(id)}>
+            <span>{label}</span>
+            <span className="text-lg tabular-nums">{groups[id].length}</span>
+          </Button>
+        ))}
+      </div>
+      {loading ? (
+        <p className="mt-4 text-sm text-muted-foreground">历史记录加载中…</p>
+      ) : isError ? (
+        <div className="mt-4">
+          <p className="text-sm text-muted-foreground">逐次记录加载失败，当前只显示词卡中可确认的历史。</p>
+          <Button variant="soft" size="touch" className="mt-2 w-full" onClick={onReload}>重新加载历史记录</Button>
+        </div>
+      ) : groups.reviewed.length === 0 ? (
+        <p className="mt-4 text-sm text-muted-foreground">暂无可确认的历史复习记录，从未学习的单词不计入。</p>
+      ) : list.length === 0 ? (
+        <p className="mt-4 text-sm text-muted-foreground">这一组暂时没有词卡。</p>
+      ) : (
+        <>
+          <ul aria-label={filter === "again" ? "历史没记住单词" : "历史记住单词"}
+            className="mt-4 max-h-64 divide-y overflow-y-auto">
+            {list.map((card) => (
+              <li key={card.id} className="flex items-baseline gap-2 py-2.5">
+                <span lang="ja" className="min-w-0 break-words font-jp font-bold">{card.word}</span>
+                {card.reading && card.reading !== card.word && (
+                  <span lang="ja" className="text-sm text-muted-foreground">{card.reading}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <Button size="touch" className="mt-3 w-full" onClick={() => onReview(list)}>
+            开始复习这组（{list.length} 个）
+          </Button>
+        </>
+      )}
+      <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+        旧词卡只保留最近一次结果，更早且未保存的作答无法还原；此后的每次复习会纳入历史。
+      </p>
+    </section>
+  );
+}
+
 function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
   const { cards, loading, mode, scope, isError, refetch } = data;
+  const history = useReviewHistory();
   const { grade, bulkAdd } = useCardActions();
   const [queue, setQueue] = useState<string[] | null>(null);
   const [flipped, setFlipped] = useState(false);
@@ -142,7 +206,8 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
     .sort((left, right) => right.localeCompare(left, "zh-Hans", { numeric: true })), [contentById]);
   const plan = useMemo(() => dailyPlan(cards, now, newProgress?.day === day ? newProgress.ids : new Set()),
     [cards, now, day, newProgress]);
-  const groups = useMemo(() => groupDailyReviews(cards, now), [cards, now]);
+  const groups = useMemo(() => groupTodayReviews(cards, now), [cards, now]);
+  const historical = useMemo(() => historicalReviewGroups(cards, history.events, now), [cards, history.events, now]);
   const scopedPractice = useMemo(() => {
     if (!source && !topic) return [];
     const matching = cards.filter((card) => {
@@ -218,6 +283,8 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
           )}
         </section>
         <ReviewResults groups={groups} onRetry={retry} />
+        <HistoryResults groups={historical} loading={history.loading} isError={history.isError}
+          onReload={() => void history.refetch()} onReview={start} />
         <section aria-labelledby="topic-practice" className="paper mt-4 rounded-3xl p-4 sm:p-6">
           <h2 id="topic-practice" className="text-lg font-semibold">按来源或场景练习</h2>
           <div className="mt-3 grid grid-cols-2 gap-2">
@@ -269,6 +336,8 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
           <Button size="touch" className="mt-6 w-full" onClick={() => setQueue(null)}>返回</Button>
         </div>
         <ReviewResults groups={groups} onRetry={retry} />
+        <HistoryResults groups={historical} loading={history.loading} isError={history.isError}
+          onReload={() => void history.refetch()} onReview={start} />
       </div>
     );
   }

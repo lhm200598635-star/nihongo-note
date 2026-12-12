@@ -14,6 +14,13 @@ export interface Card extends SrsState {
 
 export type CardInput = Pick<Card, "word" | "reading" | "meaning" | "example" | "example_zh">;
 
+export interface ReviewEvent {
+  id: string;
+  card_id: string;
+  result: "good" | "again";
+  reviewed_at: string;
+}
+
 export const cardInputSchema = z.object({
   word: z.string().trim().min(1).max(200),
   reading: z.string().trim().max(200).default(""),

@@ -18,6 +18,13 @@ export function useCards() {
   return { ...q, cards: q.data ?? [], mode, scope: key[1], loading: !ready || q.isPending };
 }
 
+export function useReviewHistory() {
+  const { repo, key, ready } = useRepo();
+  const historyKey = ["review-history", key[1]] as const;
+  const q = useQuery({ queryKey: historyKey, queryFn: () => repo.listReviewEvents(), enabled: ready });
+  return { ...q, events: q.data ?? [], loading: !ready || q.isPending };
+}
+
 export function useCardActions() {
   const { repo, key } = useRepo();
   const qc = useQueryClient();
@@ -34,7 +41,10 @@ export function useCardActions() {
       qc.setQueryData<Card[]>(key, (cards) =>
         cards?.map((card) => card.id === saved.id ? saved : card),
       );
-      void done();
+      await Promise.all([
+        done(),
+        qc.invalidateQueries({ queryKey: ["review-history", key[1]] }),
+      ]);
     },
     onError,
   });
