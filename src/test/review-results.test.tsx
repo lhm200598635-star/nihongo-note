@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Card } from "@/lib/cards";
+import { nextTokyoDayStart } from "@/lib/history";
 import { cloudRepo, localRepo } from "@/lib/store";
 import * as speech from "@/lib/speech";
 import { DAILY_NEW_LIMIT, DAILY_REVIEW_LIMIT, dailyPlan, readDailyNewCards } from "@/lib/study";
@@ -63,6 +64,38 @@ function fixture(initialCards?: Card[]) {
 
 describe("daily review results", () => {
   beforeEach(() => localStorage.clear());
+
+  it("saves both daily-round answers and advances past a missed card", async () => {
+    const now = new Date();
+    fixture([
+      makeCard("未学習", new Date(now.getTime() - 1000).toISOString()),
+      makeCard("次のカード", now.toISOString()),
+    ]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "开始今日小轮" }));
+    expect(screen.getByText("未学習", { exact: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
+    fireEvent.click(screen.getByRole("button", { name: "没记住" }));
+
+    await screen.findByText("剩余 1");
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
+    expect(screen.getByText("次のカード", { exact: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
+    fireEvent.click(screen.getByRole("button", { name: "记住了" }));
+
+    await screen.findByText("答对 1 个词 · 作答 2 次");
+    const panel = within(screen.getByRole("region", { name: "今日复习结果" }));
+    expect(panel.getByText("未学習")).toBeInTheDocument();
+    expect(panel.getByRole("button", { name: "没记住 1" })).toBeInTheDocument();
+    expect(panel.getByRole("button", { name: "记住 1" })).toBeInTheDocument();
+    expect((await localRepo.listReviewEvents()).map(({ card_id, result }) => [card_id, result]))
+      .toEqual([["未学習", "again"], ["次のカード", "good"]]);
+
+    const cards = await localRepo.list();
+    expect(dailyPlan(cards, new Date(), new Set()).due).toEqual([]);
+    const tomorrow = nextTokyoDayStart(new Date());
+    expect(dailyPlan(cards, tomorrow, new Set()).reviews.map(({ id }) => id)).toContain("未学習");
+  });
 
   it("filters by today's latest result and moves a remembered retry to the correct group", async () => {
     fixture();
