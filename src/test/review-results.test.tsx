@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Card } from "@/lib/cards";
-import { nextTokyoDayStart } from "@/lib/history";
+import { nextTokyoDayStart, tokyoDayStart } from "@/lib/history";
 import { cloudRepo, localRepo } from "@/lib/store";
 import * as speech from "@/lib/speech";
 import { DAILY_NEW_LIMIT, DAILY_REVIEW_LIMIT, dailyPlan, readDailyNewCards } from "@/lib/study";
@@ -119,36 +119,51 @@ describe("daily review results", () => {
     expect(cards.find((card) => card.word === "自習")).toMatchObject({ last_result: "good", correct_count: 1 });
   });
 
-  it("keeps yesterday's snapshot unchanged when a historical word is reviewed again today", async () => {
-    fixture();
-    const history = within(await screen.findByRole("region", { name: "历史学习记录（不含今日）" }));
-    expect(history.getByText("已复习").parentElement).toHaveTextContent("1");
-    expect(history.getByRole("button", { name: "没记住 1" })).toBeInTheDocument();
-    expect(history.getByRole("button", { name: "记住 0" })).toBeInTheDocument();
+  it("retests the reviewed history group once and moves cards to their latest result", async () => {
+    const now = new Date();
+    const cutoff = tokyoDayStart(now).getTime();
+    fixture([
+      makeCard("試験", now.toISOString(), {
+        last_result: "good", last_reviewed_at: new Date(cutoff - 1000).toISOString(),
+      }),
+      makeCard("昨日", now.toISOString(), {
+        last_result: "again", last_reviewed_at: new Date(cutoff - 2000).toISOString(),
+      }),
+      makeCard("今日", now.toISOString(), { last_result: "good", last_reviewed_at: now.toISOString() }),
+    ]);
+    const history = within(await screen.findByRole("region", { name: "历史学习记录" }));
+    expect(history.getByRole("button", { name: "已复习 2" })).toHaveAttribute("aria-pressed", "true");
+    expect(history.queryByText("今日", { exact: true })).not.toBeInTheDocument();
 
-    fireEvent.click(await history.findByRole("button", { name: "开始复习这组（1 个）" }));
+    fireEvent.click(await history.findByRole("button", { name: "重新测试这组（2 个）" }));
+    expect(screen.getByText("試験")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
+    fireEvent.click(screen.getByRole("button", { name: "没记住" }));
+    await screen.findByText("剩余 1");
     expect(screen.getByText("昨日")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
     fireEvent.click(screen.getByRole("button", { name: "记住了" }));
-    await screen.findByText("答对 1 个词 · 作答 1 次");
+    await screen.findByText("答对 1 个词 · 作答 2 次");
 
-    const completed = within(screen.getByRole("region", { name: "历史学习记录（不含今日）" }));
-    expect(completed.getByText("已复习").parentElement).toHaveTextContent("1");
-    expect(completed.getByRole("button", { name: "没记住 1" })).toBeInTheDocument();
-    expect(completed.getByRole("button", { name: "记住 0" })).toBeInTheDocument();
+    const completed = within(screen.getByRole("region", { name: "历史学习记录" }));
+    expect(completed.getByRole("button", { name: "已复习 2" })).toBeInTheDocument();
+    fireEvent.click(completed.getByRole("button", { name: "没记住 1" }));
+    expect(completed.getByText("試験")).toBeInTheDocument();
+    expect(completed.queryByText("昨日")).not.toBeInTheDocument();
+    fireEvent.click(completed.getByRole("button", { name: "记住 1" }));
     expect(completed.getByText("昨日")).toBeInTheDocument();
-    const events = JSON.parse(localStorage.getItem("jpnote.review-events.v1") ?? "[]") as {
-      card_id: string; result: string; reviewed_at: string;
-    }[];
-    expect(events).toHaveLength(2);
-    expect(events.filter(({ card_id }) => card_id === "昨日").map(({ result }) => result).sort()).toEqual(["again", "good"]);
+    expect(completed.queryByText("試験")).not.toBeInTheDocument();
+    const events = await localRepo.listReviewEvents();
+    expect(events.map(({ card_id, result }) => [card_id, result])).toEqual([
+      ["試験", "good"], ["試験", "again"], ["昨日", "again"], ["昨日", "good"],
+    ]);
   });
 
   it("shows an empty historical state without counting never-studied words", async () => {
     fixture([makeCard("未学習", new Date().toISOString())]);
-    const history = within(await screen.findByRole("region", { name: "历史学习记录（不含今日）" }));
+    const history = within(await screen.findByRole("region", { name: "历史学习记录" }));
     expect(await history.findByText("暂无可确认的历史复习记录，从未学习的单词不计入。")).toBeInTheDocument();
-    expect(history.getByText("已复习").parentElement).toHaveTextContent("0");
+    expect(history.getByRole("button", { name: "已复习 0" })).toBeInTheDocument();
     expect(history.getByRole("button", { name: "没记住 0" })).toBeInTheDocument();
     expect(history.getByRole("button", { name: "记住 0" })).toBeInTheDocument();
   });
