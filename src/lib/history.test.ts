@@ -35,20 +35,22 @@ describe("Tokyo review-day boundaries", () => {
     expect(nextTokyoDayStart(now).toISOString()).toBe("2026-12-12T15:00:00.000Z");
   });
 
-  it("uses each word's latest answer before the cutoff and counts repeated answers once", () => {
-    const remembered = card("重複", "2026-12-12T01:00:00.000Z", "again");
-    const missed = card("旧結果", "2026-12-10T01:00:00.000Z", "again");
+  it("keeps past words in history and groups them by the latest card or event result", () => {
+    const missed = card("重複", "2026-12-12T01:00:00.000Z", "again");
+    const remembered = card("旧結果", "2026-12-10T01:00:00.000Z", "again");
+    const newToday = card("今日才学习", cutoff, "good");
     const events = [
       event("重複", "2026-12-10T01:00:00.000Z", "again"),
       event("重複", "2026-12-11T01:00:00.000Z", "good"),
-      event("重複", "2026-12-12T01:00:00.000Z", "again"),
+      event("旧結果", "2026-12-12T01:00:00.000Z", "good"),
+      event("今日才学习", cutoff, "good"),
     ];
 
-    const history = historicalReviewGroups([remembered, missed, card("未学习", null)], events, now);
+    const history = historicalReviewGroups([remembered, missed, newToday, card("未学习", null)], events, now);
 
     expect(history.reviewed).toHaveLength(2);
-    expect(history.good.map(({ id }) => id)).toEqual(["重複"]);
-    expect(history.again.map(({ id }) => id)).toEqual(["旧結果"]);
+    expect(history.good.map(({ id }) => id)).toEqual(["旧結果"]);
+    expect(history.again.map(({ id }) => id)).toEqual(["重複"]);
   });
 
   it("returns an honest empty state when no card has a confirmable past review", () => {

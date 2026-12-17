@@ -54,11 +54,7 @@ export function groupTodayReviews(cards: readonly Card[], now = new Date()): Rev
   return groupsFrom(entries);
 }
 
-/**
- * Latest valid answer for each existing card strictly before Tokyo midnight.
- * Legacy cards contribute only their last stored answer. Events preserve earlier
- * answers from now on; missing older answers are deliberately left unknown.
- */
+/** Group words studied before today by their latest saved answer. */
 export function historicalReviewGroups(
   cards: readonly Card[],
   events: readonly ReviewEvent[],
@@ -66,23 +62,26 @@ export function historicalReviewGroups(
 ): ReviewGroups {
   const cutoff = tokyoDayStart(now).getTime();
   const byId = new Map(cards.map((card) => [card.id, card]));
+  const historicalIds = new Set<string>();
   const latest = new Map<string, { card: Card; result: ReviewResult; reviewedAt: number }>();
 
+  const record = (card: Card, result: ReviewResult, reviewedAt: number | null) => {
+    if (reviewedAt === null || reviewedAt >= cutoff + DAY) return;
+    if (reviewedAt < cutoff) historicalIds.add(card.id);
+    const current = latest.get(card.id);
+    if (!current || reviewedAt >= current.reviewedAt) {
+      latest.set(card.id, { card, result, reviewedAt });
+    }
+  };
+
   for (const card of cards) {
-    const reviewedAt = timestamp(card.last_reviewed_at);
-    if (reviewedAt === null || reviewedAt >= cutoff || !card.last_result) continue;
-    latest.set(card.id, { card, result: card.last_result, reviewedAt });
+    if (card.last_result) record(card, card.last_result, timestamp(card.last_reviewed_at));
   }
 
   for (const event of events) {
     const card = byId.get(event.card_id);
-    const reviewedAt = timestamp(event.reviewed_at);
-    if (!card || reviewedAt === null || reviewedAt >= cutoff) continue;
-    const current = latest.get(card.id);
-    if (!current || reviewedAt >= current.reviewedAt) {
-      latest.set(card.id, { card, result: event.result, reviewedAt });
-    }
+    if (card) record(card, event.result, timestamp(event.reviewed_at));
   }
 
-  return groupsFrom([...latest.values()]);
+  return groupsFrom([...latest.values()].filter(({ card }) => historicalIds.has(card.id)));
 }
