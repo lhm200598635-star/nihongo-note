@@ -32,8 +32,13 @@ export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeC
         {content.example && (
           <div className="rounded-2xl bg-muted p-4">
             <div className="flex items-start justify-between gap-2">
-              <p lang="ja" className="font-jp min-w-0 break-words text-lg leading-relaxed">{content.example}</p>
-              <SpeakButton text={content.example} label="朗读例句" size="icon" />
+              <div className="min-w-0 break-words">
+                <p lang="ja" className="font-jp text-lg leading-relaxed">{content.example}</p>
+                {content.exampleReading && (
+                  <p lang="ja" className="font-jp mt-1 text-base text-muted-foreground">{content.exampleReading}</p>
+                )}
+              </div>
+              <SpeakButton text={content.exampleReading || content.example} label="朗读例句" size="icon" />
             </div>
             {content.exampleZh && <p className="mt-1 break-words text-sm text-muted-foreground">{content.exampleZh}</p>}
           </div>
