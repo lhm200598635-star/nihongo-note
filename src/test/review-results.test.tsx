@@ -65,36 +65,68 @@ function fixture(initialCards?: Card[]) {
 describe("daily review results", () => {
   beforeEach(() => localStorage.clear());
 
-  it("saves both daily-round answers and advances past a missed card", async () => {
+  it("shows the next card before saving and reloads the full lists only after the round", async () => {
     const now = new Date();
+    let finishSave!: () => void;
+    let finishRefresh!: () => void;
+    const saveDelay = new Promise<void>((resolve) => { finishSave = resolve; });
+    const refreshDelay = new Promise<void>((resolve) => { finishRefresh = resolve; });
+    const persist = localRepo.saveReview;
+    const readCards = localRepo.list;
+    const save = vi.spyOn(localRepo, "saveReview").mockImplementationOnce(async (card, result) => {
+      await saveDelay;
+      return persist(card, result);
+    });
+    const list = vi.spyOn(localRepo, "list");
+    const history = vi.spyOn(localRepo, "listReviewEvents");
     fixture([
       makeCard("未学習", new Date(now.getTime() - 1000).toISOString()),
       makeCard("次のカード", now.toISOString()),
     ]);
 
-    fireEvent.click(await screen.findByRole("button", { name: "开始今日小轮" }));
-    expect(screen.getByText("未学習", { exact: true })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
-    fireEvent.click(screen.getByRole("button", { name: "没记住" }));
+    try {
+      fireEvent.click(await screen.findByRole("button", { name: "开始今日小轮" }));
+      expect(screen.getByText("未学習", { exact: true })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
+      fireEvent.click(screen.getByRole("button", { name: "没记住" }));
 
-    await screen.findByText("剩余 1");
-    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
-    expect(screen.getByText("次のカード", { exact: true })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
-    fireEvent.click(screen.getByRole("button", { name: "记住了" }));
+      expect(screen.getByText("剩余 1 · 正在保存")).toBeInTheDocument();
+      expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
+      expect(screen.getByText("次のカード", { exact: true })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
+      expect(screen.getByRole("button", { name: "记住了" })).toBeDisabled();
 
-    await screen.findByText("答对 1 个词 · 作答 2 次");
-    const panel = within(screen.getByRole("region", { name: "今日复习结果" }));
-    expect(panel.getByText("未学習")).toBeInTheDocument();
-    expect(panel.getByRole("button", { name: "没记住 1" })).toBeInTheDocument();
-    expect(panel.getByRole("button", { name: "记住 1" })).toBeInTheDocument();
-    expect((await localRepo.listReviewEvents()).map(({ card_id, result }) => [card_id, result]))
-      .toEqual([["未学習", "again"], ["次のカード", "good"]]);
+      finishSave();
+      await waitFor(() => expect(screen.getByRole("button", { name: "记住了" })).toBeEnabled());
+      expect(list).toHaveBeenCalledTimes(1);
+      expect(history).toHaveBeenCalledTimes(1);
+      list.mockImplementationOnce(async () => {
+        await refreshDelay;
+        return readCards();
+      });
+      fireEvent.click(screen.getByRole("button", { name: "记住了" }));
 
-    const cards = await localRepo.list();
-    expect(dailyPlan(cards, new Date(), new Set()).due).toEqual([]);
-    const tomorrow = nextTokyoDayStart(new Date());
-    expect(dailyPlan(cards, tomorrow, new Set()).reviews.map(({ id }) => id)).toContain("未学習");
+      await screen.findByText("答对 1 个词 · 作答 2 次");
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(history).toHaveBeenCalledTimes(2);
+      const panel = within(screen.getByRole("region", { name: "今日复习结果" }));
+      expect(panel.getByText("未学習")).toBeInTheDocument();
+      expect(panel.getByRole("button", { name: "没记住 1" })).toBeInTheDocument();
+      expect(panel.getByRole("button", { name: "记住 1" })).toBeInTheDocument();
+      expect((await localRepo.listReviewEvents()).map(({ card_id, result }) => [card_id, result]))
+        .toEqual([["未学習", "again"], ["次のカード", "good"]]);
+
+      const cards = await readCards();
+      expect(dailyPlan(cards, new Date(), new Set()).due).toEqual([]);
+      const tomorrow = nextTokyoDayStart(new Date());
+      expect(dailyPlan(cards, tomorrow, new Set()).reviews.map(({ id }) => id)).toContain("未学習");
+    } finally {
+      finishSave();
+      finishRefresh();
+      save.mockRestore();
+      list.mockRestore();
+      history.mockRestore();
+    }
   });
 
   it("filters by today's latest result and moves a remembered retry to the correct group", async () => {
@@ -168,19 +200,25 @@ describe("daily review results", () => {
     expect(history.getByRole("button", { name: "记住 0" })).toBeInTheDocument();
   });
 
-  it("leaves the current card in place if saving an answer fails", async () => {
-    fixture();
+  it("returns to the unsaved card when saving fails after showing the next card", async () => {
+    const now = new Date();
+    const yesterday = new Date(now.getTime() - 86_400_000).toISOString();
+    fixture([
+      makeCard("自習", yesterday, { last_result: "again", last_reviewed_at: yesterday }),
+      makeCard("次のカード", now.toISOString()),
+    ]);
     const save = vi.spyOn(localRepo, "saveReview").mockRejectedValueOnce(new Error("无法保存"));
     try {
-      fireEvent.click(await screen.findByRole("button", { name: "重练没记住的词" }));
+      fireEvent.click(await screen.findByRole("button", { name: "开始今日小轮" }));
       fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
-      const remember = screen.getByRole("button", { name: "记住了" });
-      fireEvent.click(remember);
+      fireEvent.click(screen.getByRole("button", { name: "记住了" }));
+      expect(screen.getByText("次のカード", { exact: true })).toBeInTheDocument();
       await waitFor(() => {
         expect(save).toHaveBeenCalledTimes(1);
-        expect(remember).toBeEnabled();
+        expect(screen.getByRole("button", { name: "记住了" })).toBeEnabled();
       });
-      expect(screen.getByText("剩余 1")).toBeInTheDocument();
+      expect(screen.getByText("剩余 2")).toBeInTheDocument();
+      expect(within(screen.getByRole("region", { name: "词卡答案" })).getByText("自習")).toBeInTheDocument();
       const cards = JSON.parse(localStorage.getItem(storageKey) ?? "[]") as Card[];
       expect(cards.find((card) => card.word === "自習")).toMatchObject({ last_result: "again", correct_count: 0 });
     } finally {
