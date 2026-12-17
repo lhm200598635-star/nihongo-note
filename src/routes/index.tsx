@@ -184,12 +184,13 @@ function HistoryResults({ groups, filter, onFilter, loading, isError, onReload, 
 function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
   const { cards, loading, mode, scope, isError, refetch } = data;
   const history = useReviewHistory();
-  const { grade, bulkAdd } = useCardActions();
+  const { grade, bulkAdd, refreshReviews } = useCardActions();
   const [queue, setQueue] = useState<string[] | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [doneCount, setDoneCount] = useState(0);
   const [correctCount, setCorrectCount] = useState(0);
   const [repeatMissed, setRepeatMissed] = useState(true);
+  const [pendingAnswer, setPendingAnswer] = useState<{ queue: string[]; result: "good" | "again" } | null>(null);
   const [historyFilter, setHistoryFilter] = useState<ResultFilter>("reviewed");
   const [promptMode, setPromptMode] = useState<PracticeMode>("japanese");
   const [source, setSource] = useState("");
@@ -224,6 +225,9 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
     return sortForStudy(matching, now).slice(0, PRACTICE_LIMIT);
   }, [cards, contentById, now, source, topic, lesson]);
   const remaining = queue?.filter((id) => byId.has(id)) ?? [];
+  const upcoming = pendingAnswer?.queue.filter((id) => byId.has(id));
+  const shown = upcoming?.length && upcoming[0] !== remaining[0] ? upcoming : remaining;
+  const showingNext = shown !== remaining;
   const start = (list: readonly Card[], { repeatMissed = true } = {}) => {
     setQueue(list.map((card) => card.id));
     setRepeatMissed(repeatMissed);
@@ -258,7 +262,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
     );
   }
 
-  const current = byId.get(remaining[0] ?? "");
+  const current = byId.get(shown[0] ?? "");
 
   if (!queue || (remaining.length === 0 && doneCount === 0)) {
     const dailyCards = [...plan.reviews, ...plan.newCards];
@@ -351,11 +355,17 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
     );
   }
 
-  const completedCount = repeatMissed ? correctCount : doneCount;
-  const total = completedCount + remaining.length;
+  const pendingProgress = showingNext && (!repeatMissed || pendingAnswer?.result === "good") ? 1 : 0;
+  const completedCount = (repeatMissed ? correctCount : doneCount) + pendingProgress;
+  const total = completedCount + shown.length;
   const answer = async (result: "good" | "again") => {
     if (saving.current) return;
     saving.current = true;
+    const [, ...rest] = remaining;
+    const nextQueue = repeatMissed && result === "again" ? [...rest, current.id] : rest;
+    setPendingAnswer({ queue: nextQueue, result });
+    if (rest.length > 0) setFlipped(false);
+
     try {
       const saved = await grade.mutateAsync({ card: current, result });
       if (isNewCard(current) && saved.last_reviewed_at) {
@@ -366,22 +376,27 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
         saveDailyNewCards(scope, savedDay, ids);
         setNewProgress({ day: savedDay, ids });
       }
-      const [, ...rest] = remaining;
-      setQueue(repeatMissed && result === "again" ? [...rest, current.id] : rest);
+      setQueue(nextQueue);
       setDoneCount((n) => n + 1);
       if (result === "good") setCorrectCount((count) => count + 1);
-      setFlipped(false);
+      if (rest.length === 0) setFlipped(false);
+      if (nextQueue.length === 0) void refreshReviews();
     } catch {
-      // The mutation shows the error. Keep this card in place so the answer can be retried.
+      // The mutation shows the error. Return to the unsaved card's answer.
+      setFlipped(true);
     } finally {
       saving.current = false;
+      setPendingAnswer(null);
     }
   };
 
   return (
     <div>
-      <PageHeader title="今日复习" sub={`剩余 ${remaining.length}`} right={
-        <Button variant="ghost" size="touch" disabled={grade.isPending} onClick={() => setQueue(null)}>结束</Button>
+      <PageHeader title="今日复习" sub={`剩余 ${shown.length}${pendingAnswer ? " · 正在保存" : ""}`} right={
+        <Button variant="ghost" size="touch" disabled={!!pendingAnswer} onClick={() => {
+          setQueue(null);
+          if (doneCount > 0) void refreshReviews();
+        }}>结束</Button>
       } />
       <Progress value={(completedCount / total) * 100} className="mb-4 h-2" />
       <PracticeCard card={current} content={contentById.get(current.id) ?? studyContent(current)}
@@ -389,8 +404,8 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
 
       {flipped ? (
         <div className="mt-5 grid grid-cols-2 gap-3">
-          <Button variant="again" size="xl" disabled={grade.isPending} onClick={() => void answer("again")}><RotateCcw />没记住</Button>
-          <Button size="xl" disabled={grade.isPending} onClick={() => void answer("good")}><Check />记住了</Button>
+          <Button variant="again" size="xl" disabled={!!pendingAnswer} onClick={() => void answer("again")}><RotateCcw />没记住</Button>
+          <Button size="xl" disabled={!!pendingAnswer} onClick={() => void answer("good")}><Check />记住了</Button>
           <p className="col-span-2 text-center text-xs text-muted-foreground">记住了 → {nextIntervalDays(current.stage)} 天后再复习</p>
         </div>
       ) : (
