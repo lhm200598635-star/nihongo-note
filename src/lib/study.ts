@@ -1,5 +1,6 @@
 import type { Card } from "./cards";
-import { isDue, isSameDay } from "./srs";
+import { groupTodayReviews, nextTokyoDayStart } from "./history";
+import { isSameDay } from "./srs";
 
 export const DAILY_REVIEW_LIMIT = 20;
 export const DAILY_NEW_LIMIT = 8;
@@ -85,15 +86,15 @@ export function sortForStudy(cards: readonly Card[], now: Date) {
 }
 
 export function dailyPlan(cards: readonly Card[], now: Date, newReviewed: ReadonlySet<string>) {
-  const due = sortForStudy(cards.filter((card) => isDue(card, now)), now);
-  const oldReviewed = cards.filter((card) =>
-    isSameDay(card.last_reviewed_at, now) && !newReviewed.has(card.id),
-  ).length;
-  const dueOld = due.filter((card) => !isNewCard(card));
-  const retry = dueOld.filter((card) => isSameDay(card.last_reviewed_at, now) && card.last_result === "again");
-  const old = dueOld.filter((card) => !isSameDay(card.last_reviewed_at, now));
-  const leftForOld = Math.min(DAILY_REVIEW_LIMIT - retry.length, DAILY_REVIEW_LIMIT - oldReviewed);
-  const reviews = [...retry.slice(0, DAILY_REVIEW_LIMIT), ...old.slice(0, Math.max(0, leftForOld))];
+  const { reviewed } = groupTodayReviews(cards, now);
+  const reviewedIds = new Set(reviewed.map(({ id }) => id));
+  const cutoff = nextTokyoDayStart(now).getTime();
+  const due = sortForStudy(cards.filter((card) =>
+    !reviewedIds.has(card.id) && Date.parse(card.due_at) < cutoff,
+  ), now);
+  const oldReviewed = reviewed.filter(({ id }) => !newReviewed.has(id)).length;
+  const reviews = due.filter((card) => !isNewCard(card))
+    .slice(0, Math.max(0, DAILY_REVIEW_LIMIT - oldReviewed));
   const newCards = due.filter(isNewCard).slice(0, Math.max(0, DAILY_NEW_LIMIT - newReviewed.size));
 
   return { due, reviews, newCards };
