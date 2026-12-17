@@ -184,7 +184,8 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
   const [queue, setQueue] = useState<string[] | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [doneCount, setDoneCount] = useState(0);
-  const [finishedCount, setFinishedCount] = useState(0);
+  const [correctCount, setCorrectCount] = useState(0);
+  const [repeatMissed, setRepeatMissed] = useState(true);
   const [promptMode, setPromptMode] = useState<PracticeMode>("japanese");
   const [source, setSource] = useState("");
   const [topic, setTopic] = useState("");
@@ -218,11 +219,12 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
     return sortForStudy(matching, now).slice(0, PRACTICE_LIMIT);
   }, [cards, contentById, now, source, topic, lesson]);
   const remaining = queue?.filter((id) => byId.has(id)) ?? [];
-  const start = (list: readonly Card[]) => {
+  const start = (list: readonly Card[], { repeatMissed = true } = {}) => {
     setQueue(list.map((card) => card.id));
+    setRepeatMissed(repeatMissed);
     setFlipped(false);
     setDoneCount(0);
-    setFinishedCount(0);
+    setCorrectCount(0);
   };
   const retry = () => start(groups.again);
 
@@ -270,11 +272,12 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
             ))}
           </div>
           <Button size="xl" className="mt-4 w-full" disabled={dailyCards.length === 0}
-            onClick={() => start(dailyCards)}>
+            onClick={() => start(dailyCards, { repeatMissed: false })}>
             {dailyCards.length ? "开始今日小轮" : "今日小轮已完成"}
           </Button>
           {plan.due.length > 0 && plan.due.length !== dailyCards.length && (
-            <Button variant="ghost" size="touch" className="mt-2 w-full" onClick={() => start(plan.due)}>
+            <Button variant="ghost" size="touch" className="mt-2 w-full"
+              onClick={() => start(plan.due, { repeatMissed: false })}>
               复习全部待练词（{plan.due.length}）
             </Button>
           )}
@@ -332,7 +335,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
         <div className="paper rounded-3xl p-8 text-center">
           <Sparkles className="mx-auto size-10 text-primary" />
           <p className="mt-3 text-xl font-bold">复习完成！</p>
-          <p className="mt-1 text-muted-foreground">答对 {finishedCount} 个词 · 作答 {doneCount} 次</p>
+          <p className="mt-1 text-muted-foreground">答对 {correctCount} 个词 · 作答 {doneCount} 次</p>
           <Button size="touch" className="mt-6 w-full" onClick={() => setQueue(null)}>返回</Button>
         </div>
         <ReviewResults groups={groups} onRetry={retry} />
@@ -342,7 +345,8 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
     );
   }
 
-  const total = finishedCount + remaining.length;
+  const completedCount = repeatMissed ? correctCount : doneCount;
+  const total = completedCount + remaining.length;
   const answer = async (result: "good" | "again") => {
     if (saving.current) return;
     saving.current = true;
@@ -357,9 +361,9 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
         setNewProgress({ day: savedDay, ids });
       }
       const [, ...rest] = remaining;
-      setQueue(result === "again" ? [...rest, current.id] : rest);
+      setQueue(repeatMissed && result === "again" ? [...rest, current.id] : rest);
       setDoneCount((n) => n + 1);
-      if (result === "good") setFinishedCount((count) => count + 1);
+      if (result === "good") setCorrectCount((count) => count + 1);
       setFlipped(false);
     } catch {
       // The mutation shows the error. Keep this card in place so the answer can be retried.
@@ -373,13 +377,13 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
       <PageHeader title="今日复习" sub={`剩余 ${remaining.length}`} right={
         <Button variant="ghost" size="touch" disabled={grade.isPending} onClick={() => setQueue(null)}>结束</Button>
       } />
-      <Progress value={(finishedCount / total) * 100} className="mb-4 h-2" />
+      <Progress value={(completedCount / total) * 100} className="mb-4 h-2" />
       <PracticeCard card={current} content={contentById.get(current.id) ?? studyContent(current)}
         mode={promptMode} flipped={flipped} onFlip={() => setFlipped((value) => !value)} />
 
       {flipped ? (
         <div className="mt-5 grid grid-cols-2 gap-3">
-          <Button variant="again" size="xl" disabled={grade.isPending} onClick={() => void answer("again")}><RotateCcw />忘记了</Button>
+          <Button variant="again" size="xl" disabled={grade.isPending} onClick={() => void answer("again")}><RotateCcw />没记住</Button>
           <Button size="xl" disabled={grade.isPending} onClick={() => void answer("good")}><Check />记住了</Button>
           <p className="col-span-2 text-center text-xs text-muted-foreground">记住了 → {nextIntervalDays(current.stage)} 天后再复习</p>
         </div>
