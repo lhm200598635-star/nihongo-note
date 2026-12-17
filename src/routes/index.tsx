@@ -114,28 +114,28 @@ function ReviewResults({ groups, onRetry }: {
   );
 }
 
-function HistoryResults({ groups, loading, isError, onReload, onReview }: {
+type ResultFilter = (typeof resultFilters)[number]["id"];
+
+function HistoryResults({ groups, filter, onFilter, loading, isError, onReload, onReview }: {
   groups: ReviewGroups;
+  filter: ResultFilter;
+  onFilter: (filter: ResultFilter) => void;
   loading: boolean;
   isError: boolean;
   onReload: () => void;
   onReview: (cards: readonly Card[]) => void;
 }) {
-  const [filter, setFilter] = useState<"again" | "good">("again");
   const list = groups[filter];
+  const remembered = new Set(groups.good.map(({ id }) => id));
   return (
-    <section aria-label="历史学习记录（不含今日）" className="paper mt-4 rounded-3xl p-4 sm:p-6">
-      <h2 className="text-lg font-semibold">历史学习记录<span className="font-normal">（不含今日）</span></h2>
-      <p className="mt-2 text-sm text-muted-foreground">截至日本时间今日零点，每词只计最近一次有效结果。</p>
+    <section aria-label="历史学习记录" className="paper mt-4 rounded-3xl p-4 sm:p-6">
+      <h2 className="text-lg font-semibold">历史学习记录</h2>
+      <p className="mt-2 text-sm text-muted-foreground">今日之前学过的词，按最近一次作答分组。</p>
       <div role="group" aria-label="历史结果筛选" className="mt-3 grid grid-cols-3 gap-2">
-        <div className="flex min-h-11 flex-col justify-center rounded-xl border bg-background px-1 py-2 text-center">
-          <span className="text-sm">已复习</span>
-          <span className="text-lg tabular-nums">{groups.reviewed.length}</span>
-        </div>
-        {([{ id: "again", label: "没记住" }, { id: "good", label: "记住" }] as const).map(({ id, label }) => (
+        {resultFilters.map(({ id, label }) => (
           <Button key={id} variant={filter === id ? "default" : "soft"} size="touch"
             className="h-auto min-h-11 flex-col gap-0 px-1 py-2"
-            aria-pressed={filter === id} onClick={() => setFilter(id)}>
+            aria-pressed={filter === id} onClick={() => onFilter(id)}>
             <span>{label}</span>
             <span className="text-lg tabular-nums">{groups[id].length}</span>
           </Button>
@@ -154,19 +154,23 @@ function HistoryResults({ groups, loading, isError, onReload, onReview }: {
         <p className="mt-4 text-sm text-muted-foreground">这一组暂时没有词卡。</p>
       ) : (
         <>
-          <ul aria-label={filter === "again" ? "历史没记住单词" : "历史记住单词"}
-            className="mt-4 max-h-64 divide-y overflow-y-auto">
+          <ul aria-label="历史词卡" className="mt-4 max-h-64 divide-y overflow-y-auto">
             {list.map((card) => (
               <li key={card.id} className="flex items-baseline gap-2 py-2.5">
                 <span lang="ja" className="min-w-0 break-words font-jp font-bold">{card.word}</span>
                 {card.reading && card.reading !== card.word && (
                   <span lang="ja" className="text-sm text-muted-foreground">{card.reading}</span>
                 )}
+                {filter === "reviewed" && (
+                  <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                    {remembered.has(card.id) ? "记住" : "没记住"}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
           <Button size="touch" className="mt-3 w-full" onClick={() => onReview(list)}>
-            开始复习这组（{list.length} 个）
+            重新测试这组（{list.length} 个）
           </Button>
         </>
       )}
@@ -186,6 +190,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
   const [doneCount, setDoneCount] = useState(0);
   const [correctCount, setCorrectCount] = useState(0);
   const [repeatMissed, setRepeatMissed] = useState(true);
+  const [historyFilter, setHistoryFilter] = useState<ResultFilter>("reviewed");
   const [promptMode, setPromptMode] = useState<PracticeMode>("japanese");
   const [source, setSource] = useState("");
   const [topic, setTopic] = useState("");
@@ -227,6 +232,9 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
     setCorrectCount(0);
   };
   const retry = () => start(groups.again);
+  const historyResults = <HistoryResults groups={historical} filter={historyFilter} onFilter={setHistoryFilter}
+    loading={history.loading} isError={history.isError} onReload={() => void history.refetch()}
+    onReview={(list) => start(list, { repeatMissed: false })} />;
 
   if (loading) return <PageHeader title="今日复习" sub="加载中…" />;
 
@@ -286,8 +294,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
           )}
         </section>
         <ReviewResults groups={groups} onRetry={retry} />
-        <HistoryResults groups={historical} loading={history.loading} isError={history.isError}
-          onReload={() => void history.refetch()} onReview={start} />
+        {historyResults}
         <section aria-labelledby="topic-practice" className="paper mt-4 rounded-3xl p-4 sm:p-6">
           <h2 id="topic-practice" className="text-lg font-semibold">按来源或场景练习</h2>
           <div className="mt-3 grid grid-cols-2 gap-2">
@@ -339,8 +346,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
           <Button size="touch" className="mt-6 w-full" onClick={() => setQueue(null)}>返回</Button>
         </div>
         <ReviewResults groups={groups} onRetry={retry} />
-        <HistoryResults groups={historical} loading={history.loading} isError={history.isError}
-          onReload={() => void history.refetch()} onReview={start} />
+        {historyResults}
       </div>
     );
   }
