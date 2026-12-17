@@ -244,6 +244,28 @@ describe("daily review results", () => {
     expect(readDailyNewCards("local", new Date().toDateString()).has("未学習")).toBe(true);
   });
 
+  it("shows written Japanese and uses the optional kana for example playback", async () => {
+    const example = "朝は音楽を聞きます。";
+    const reading = "あさはおんがくをききます。";
+    fixture([makeCard("音楽", new Date().toISOString(), {
+      example: `${example}\n【假名】${reading}`,
+      example_zh: "早上我会听音乐。",
+    })]);
+    const speak = vi.spyOn(speech, "speakJa").mockReturnValue(true);
+    try {
+      fireEvent.click(await screen.findByRole("button", { name: "开始今日小轮" }));
+      fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
+      const answer = within(screen.getByRole("region", { name: "词卡答案" }));
+      expect(answer.getByText(example)).toBeInTheDocument();
+      expect(answer.getByText(reading)).toBeInTheDocument();
+      expect(answer.getByText("早上我会听音乐。")).toBeInTheDocument();
+      fireEvent.click(answer.getByRole("button", { name: /^朗读例句/ }));
+      expect(speak).toHaveBeenCalledWith(reading);
+    } finally {
+      speak.mockRestore();
+    }
+  });
+
   it("keeps the written answer hidden until the learner reveals it in listening mode", async () => {
     fixture();
     const speak = vi.spyOn(speech, "speakJa").mockReturnValue(true);

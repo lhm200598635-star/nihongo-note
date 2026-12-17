@@ -40,6 +40,13 @@ const srsSchema = z.object({
 
 export type ImportedCard = CardInput & Partial<SrsState>;
 
+export function splitExampleReading(example: string) {
+  const match = /\r?\n【假名】([^\r\n]*)$/.exec(example);
+  return match
+    ? { text: example.slice(0, match.index).trimEnd(), reading: match[1]?.trim() ?? "" }
+    : { text: example, reading: "" };
+}
+
 /** Parses JSON (array, or {cards:[...]}) or pipe-separated lines: word|reading|中文|例句|翻译 */
 export function parseImport(text: string): ImportedCard[] {
   const t = text.trim();
