@@ -1,7 +1,8 @@
 import { splitExampleReading, type Card } from "./cards";
 import { groupTodayReviews, nextTokyoDayStart } from "./history";
-import { isSameDay } from "./srs";
+import { isSameDay, reviewDueTime } from "./srs";
 
+export const DAILY_MINIMUM = 20;
 export const DAILY_REVIEW_LIMIT = 20;
 export const DAILY_NEW_LIMIT = 8;
 export const PRACTICE_LIMIT = 20;
@@ -80,10 +81,12 @@ function reviewPriority(card: Card) {
 }
 
 export function sortForStudy(cards: readonly Card[], now: Date) {
-  return [...cards].sort((left, right) =>
-    Number(isSameDay(left.last_reviewed_at, now)) - Number(isSameDay(right.last_reviewed_at, now)) ||
-    reviewPriority(left) - reviewPriority(right) ||
-    left.due_at.localeCompare(right.due_at),
+  return [...cards].sort(
+    (left, right) =>
+      Number(isSameDay(left.last_reviewed_at, now)) -
+        Number(isSameDay(right.last_reviewed_at, now)) ||
+      reviewPriority(left) - reviewPriority(right) ||
+      reviewDueTime(left) - reviewDueTime(right),
   );
 }
 
@@ -91,15 +94,34 @@ export function dailyPlan(cards: readonly Card[], now: Date, newReviewed: Readon
   const { reviewed } = groupTodayReviews(cards, now);
   const reviewedIds = new Set(reviewed.map(({ id }) => id));
   const cutoff = nextTokyoDayStart(now).getTime();
-  const due = sortForStudy(cards.filter((card) =>
-    !reviewedIds.has(card.id) && Date.parse(card.due_at) < cutoff,
-  ), now);
-  const oldReviewed = reviewed.filter(({ id }) => !newReviewed.has(id)).length;
-  const reviews = due.filter((card) => !isNewCard(card))
+  const due = sortForStudy(
+    cards.filter((card) => !reviewedIds.has(card.id) && reviewDueTime(card) < cutoff),
+    now,
+  );
+  // A first answer on another device may not be in this browser's daily set.
+  const learned = reviewed.filter(
+    (card) => newReviewed.has(card.id) || card.correct_count + card.wrong_count === 1,
+  ).length;
+  const oldReviewed = reviewed.length - learned;
+  const reviews = due
+    .filter((card) => !isNewCard(card))
     .slice(0, Math.max(0, DAILY_REVIEW_LIMIT - oldReviewed));
-  const newCards = due.filter(isNewCard).slice(0, Math.max(0, DAILY_NEW_LIMIT - newReviewed.size));
+  const newSlots = Math.max(
+    0,
+    DAILY_NEW_LIMIT - learned,
+    DAILY_MINIMUM - reviewed.length - reviews.length,
+  );
+  const newCards = due.filter(isNewCard).slice(0, newSlots);
 
-  return { due, reviews, newCards };
+  // Show unfamiliar words early even when the learner stops partway through.
+  const round: Card[] = [];
+  for (let i = 0; i < Math.max(reviews.length, newCards.length); i++) {
+    const old = reviews[i];
+    const fresh = newCards[i];
+    if (old) round.push(old);
+    if (fresh) round.push(fresh);
+  }
+  return { due, reviews, newCards, round };
 }
 
 export function readDailyNewCards(scope: string, day: string): Set<string> {
