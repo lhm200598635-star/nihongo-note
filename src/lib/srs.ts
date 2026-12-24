@@ -1,6 +1,10 @@
+import { nextTokyoDayStart } from "./history";
+
 /** Spaced-repetition schedule: days until next review after each successful recall. */
 export const INTERVALS_DAYS = [1, 2, 4, 7, 15, 30] as const;
 export const MASTERED_STAGE = INTERVALS_DAYS.length; // 6 successes in a row
+export const FIRST_MISS_DAYS = 3;
+export const REPEAT_MISS_DAYS = 4;
 const DAY = 86_400_000;
 
 export interface SrsState {
@@ -15,6 +19,10 @@ export interface SrsState {
 export function nextIntervalDays(stage: number): number {
   const i = Math.min(Math.max(stage, 0), INTERVALS_DAYS.length - 1);
   return INTERVALS_DAYS[i] ?? 30;
+}
+
+export function missedIntervalDays(card: Pick<SrsState, "last_result">) {
+  return card.last_result === "again" ? REPEAT_MISS_DAYS : FIRST_MISS_DAYS;
 }
 
 export function review<T extends SrsState>(card: T, result: "good" | "again", now = new Date()): T {
@@ -32,26 +40,34 @@ export function review<T extends SrsState>(card: T, result: "good" | "again", no
   return {
     ...card,
     stage: 0,
-    due_at: now.toISOString(),
+    due_at: new Date(now.getTime() + missedIntervalDays(card) * DAY).toISOString(),
     wrong_count: card.wrong_count + 1,
     last_result: "again",
     last_reviewed_at: now.toISOString(),
   };
 }
 
-function endOfDay(now: Date) {
-  const d = new Date(now);
-  d.setHours(23, 59, 59, 999);
-  return d;
+type DueCard = Pick<SrsState, "due_at"> &
+  Partial<Pick<SrsState, "last_result" | "last_reviewed_at">>;
+
+export function reviewDueTime(card: DueCard) {
+  const due = Date.parse(card.due_at);
+  if (card.last_result !== "again" || !card.last_reviewed_at) return due;
+  const last = Date.parse(card.last_reviewed_at);
+  // Older clients scheduled a miss at the instant of the answer. Keep later
+  // schedules intact, including an explicit "加入今日复习" from the mistakes page.
+  return due <= last ? last + FIRST_MISS_DAYS * DAY : due;
 }
 
-export function isDue(card: Pick<SrsState, "due_at">, now = new Date()) {
-  return new Date(card.due_at).getTime() <= endOfDay(now).getTime();
+export function isDue(card: DueCard, now = new Date()) {
+  return reviewDueTime(card) < nextTokyoDayStart(now).getTime();
 }
 
 export function isSameDay(iso: string | null, now = new Date()) {
   if (!iso) return false;
-  return new Date(iso).toDateString() === now.toDateString();
+  const time = Date.parse(iso);
+  const end = nextTokyoDayStart(now).getTime();
+  return time >= end - DAY && time < end;
 }
 
 export function groupDailyReviews<T extends SrsState>(cards: readonly T[], day = new Date()) {

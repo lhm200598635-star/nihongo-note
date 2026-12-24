@@ -9,17 +9,11 @@ export interface ReviewGroups {
 
 const DAY = 86_400_000;
 const TOKYO_OFFSET = 9 * 3_600_000;
-const dayParts = new Intl.DateTimeFormat("en-US", {
-  timeZone: "Asia/Tokyo",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
 
 /** The instant at which the current Tokyo calendar day began. */
 export function tokyoDayStart(now = new Date()): Date {
-  const parts = Object.fromEntries(dayParts.formatToParts(now).map((part) => [part.type, part.value]));
-  return new Date(Date.UTC(Number(parts["year"]), Number(parts["month"]) - 1, Number(parts["day"])) - TOKYO_OFFSET);
+  // Japan uses UTC+09 all year. This also keeps per-card due checks inexpensive.
+  return new Date(Math.floor((now.getTime() + TOKYO_OFFSET) / DAY) * DAY - TOKYO_OFFSET);
 }
 
 export function nextTokyoDayStart(now = new Date()): Date {
