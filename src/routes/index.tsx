@@ -6,12 +6,28 @@ import { PracticeCard } from "@/components/PracticeCard";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useCardActions, useCards, useReviewHistory } from "@/lib/useCards";
-import { nextIntervalDays } from "@/lib/srs";
-import { groupTodayReviews, historicalReviewGroups, nextTokyoDayStart, type ReviewGroups } from "@/lib/history";
+import { FIRST_MISS_DAYS, REPEAT_MISS_DAYS, missedIntervalDays, nextIntervalDays } from "@/lib/srs";
+import {
+  groupTodayReviews,
+  historicalReviewGroups,
+  nextTokyoDayStart,
+  tokyoDayStart,
+  type ReviewGroups,
+} from "@/lib/history";
 import { SEED_CARDS } from "@/lib/seed";
 import {
-  dailyPlan, isNewCard, isRememberedAfterMistake, practiceModes, practiceSources, practiceTopics,
-  PRACTICE_LIMIT, readDailyNewCards, saveDailyNewCards, sortForStudy, studyContent, type PracticeMode,
+  DAILY_MINIMUM,
+  dailyPlan,
+  isNewCard,
+  practiceModes,
+  practiceSources,
+  practiceTopics,
+  PRACTICE_LIMIT,
+  readDailyNewCards,
+  saveDailyNewCards,
+  sortForStudy,
+  studyContent,
+  type PracticeMode,
 } from "@/lib/study";
 import type { Card } from "@/lib/cards";
 
@@ -199,7 +215,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
   const [newProgress, setNewProgress] = useState<{ day: string; ids: Set<string> }>();
   const saving = useRef(false);
   const now = useReviewDay();
-  const day = now.toDateString();
+  const day = tokyoDayStart(now).toISOString();
   useEffect(() => {
     const sync = () => setNewProgress({ day, ids: readDailyNewCards(scope, day) });
     sync();
@@ -265,15 +281,32 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
   const current = byId.get(shown[0] ?? "");
 
   if (!queue || (remaining.length === 0 && doneCount === 0)) {
-    const dailyCards = [...plan.reviews, ...plan.newCards];
-    const followUps = plan.reviews.filter(isRememberedAfterMistake).length;
+    const dailyCards = plan.round;
+    const todayTotal = groups.reviewed.length + dailyCards.length;
     return (
       <div>
         <PageHeader title="今日复习" sub={mode === "cloud" ? "已登录 · 云端同步" : "本机模式 · 登录后可云端保存"} />
         <section aria-labelledby="daily-practice" className="paper rounded-3xl p-4 sm:p-6">
-          <h2 id="daily-practice" className="text-lg font-semibold">今日小轮</h2>
-          <p className="mt-2 text-base font-medium">待练旧词 {plan.reviews.length} 个 · 新词 {plan.newCards.length} 个</p>
-          {followUps > 0 && <p className="mt-1 text-sm text-muted-foreground">含 {followUps} 个隔天重测的词</p>}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="daily-practice" className="text-lg font-semibold">
+              今日小轮
+            </h2>
+            <span className="rounded-full bg-primary/10 px-3 py-1 text-sm font-medium tabular-nums text-primary">
+              已练 {groups.reviewed.length} / {todayTotal} 个
+            </span>
+          </div>
+          <p className="mt-2 text-base font-medium">
+            待练旧词 {plan.reviews.length} 个 · 新词 {plan.newCards.length} 个
+          </p>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            每天至少 {DAILY_MINIMUM} 个，旧词不足时用新词补足。没记住的词 {FIRST_MISS_DAYS}{" "}
+            天后再练，连续没记住则隔 {REPEAT_MISS_DAYS} 天。
+          </p>
+          {todayTotal < DAILY_MINIMUM && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              今天可练的词不足 {DAILY_MINIMUM} 个，未到期的词不会提前出现。
+            </p>
+          )}
           <div role="group" aria-label="选择练习方式" className="mt-4 grid grid-cols-3 gap-2">
             {practiceModes.map(({ id, label }) => (
               <Button key={id} size="touch" variant={promptMode === id ? "default" : "soft"}
@@ -369,7 +402,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
     try {
       const saved = await grade.mutateAsync({ card: current, result });
       if (isNewCard(current) && saved.last_reviewed_at) {
-        const savedDay = new Date(saved.last_reviewed_at).toDateString();
+        const savedDay = tokyoDayStart(new Date(saved.last_reviewed_at)).toISOString();
         const ids = readDailyNewCards(scope, savedDay);
         if (newProgress?.day === savedDay) newProgress.ids.forEach((id) => ids.add(id));
         ids.add(saved.id);
@@ -406,7 +439,12 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
         <div className="mt-5 grid grid-cols-2 gap-3">
           <Button variant="again" size="xl" disabled={!!pendingAnswer} onClick={() => void answer("again")}><RotateCcw />没记住</Button>
           <Button size="xl" disabled={!!pendingAnswer} onClick={() => void answer("good")}><Check />记住了</Button>
-          <p className="col-span-2 text-center text-xs text-muted-foreground">记住了 → {nextIntervalDays(current.stage)} 天后再复习</p>
+          <p className="text-center text-xs text-muted-foreground">
+            {repeatMissed ? "本轮再练" : `没记住 → ${missedIntervalDays(current)} 天后`}
+          </p>
+          <p className="text-center text-xs text-muted-foreground">
+            记住了 → {nextIntervalDays(current.stage)} 天后
+          </p>
         </div>
       ) : (
         <Button variant="soft" size="xl" className="mt-5 w-full" onClick={() => setFlipped(true)}>显示答案</Button>
