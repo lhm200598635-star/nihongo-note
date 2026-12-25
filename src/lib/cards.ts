@@ -40,6 +40,33 @@ const srsSchema = z.object({
 
 export type ImportedCard = CardInput & Partial<SrsState>;
 
+// Append a small versioned note to each private card. The public app only
+// knows how to render indices in the bundled sheets, never a personal word list.
+export type Picture = readonly [caption: string, first: number, ...rest: number[]];
+
+export function splitPicture(value: string): {
+  text: string;
+  note: string;
+  picture?: Picture;
+} {
+  const plain = { text: value, note: "" };
+  const match = /(?:^|\r?\n)【配图1】(\d{1,3}(?:,\d{1,3}){0,2}) ([^\r\n]{1,64})$/u.exec(value);
+  if (!match || !match[1] || !match[2]?.trim()) return plain;
+  const [first, ...rest] = match[1].split(",").map(Number);
+  if (first === undefined || first > 562 || rest.some((id) => id > 562)) return plain;
+  return {
+    text: value.slice(0, match.index),
+    note: match[0].trimStart(),
+    picture: [match[2].trim(), first, ...rest],
+  };
+}
+
+export function preservePicture(value: string, original?: Pick<Card, "word" | "example_zh"> | null, word?: string) {
+  const { note } = splitPicture(original?.example_zh ?? "");
+  if (!note || word?.trim() !== original?.word.trim()) return value;
+  return [value.trim(), note].filter(Boolean).join("\n");
+}
+
 export function splitExampleReading(example: string) {
   const match = /\r?\n【假名】([^\r\n]*)$/.exec(example);
   return match
