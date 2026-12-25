@@ -1,4 +1,7 @@
-import { Volume2 } from "lucide-react";
+import { useState } from "react";
+import { Image as PictureIcon, Volume2 } from "lucide-react";
+import { MemoryPicture } from "./MemoryPicture";
+import type { Picture } from "@/lib/cards";
 import { toast } from "sonner";
 import { SpeakButton } from "@/components/SpeakButton";
 import { Button } from "@/components/ui/button";
@@ -14,8 +17,32 @@ interface PracticeCardProps {
   onFlip: () => void;
 }
 
+function PicturePrompt({ card, picture, onFlip }: Pick<PracticeCardProps, "card" | "onFlip"> & {
+  picture: Picture;
+}) {
+  const [hint, setHint] = useState(false);
+  return (
+    <div className="paper flex min-h-[22rem] w-full min-w-0 flex-col items-center gap-3 rounded-3xl p-5">
+      <button
+        type="button"
+        className="flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 rounded-xl text-center focus-visible:outline-primary"
+        onClick={onFlip}
+      >
+        <span lang="ja" className="font-jp w-full break-words text-4xl font-bold leading-tight sm:text-5xl">{card.word}</span>
+        {hint && <MemoryPicture picture={picture} variant="hint" />}
+        <span className="text-sm text-muted-foreground">先想读音和意思，再翻卡核对。</span>
+      </button>
+      <Button type="button" variant="ghost" size="touch" aria-expanded={hint}
+        onClick={() => setHint(!hint)} className="text-primary">
+        <PictureIcon aria-hidden="true" />{hint ? "收起图片" : "看图提示"}
+      </Button>
+    </div>
+  );
+}
+
 export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeCardProps) {
   const reading = card.reading || card.word;
+  const picture = content.picture;
   const frame = "paper flex min-h-[22rem] w-full min-w-0 flex-col rounded-3xl p-6";
 
   if (flipped) {
@@ -28,6 +55,7 @@ export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeC
           </div>
           <SpeakButton text={reading} label="朗读单词" />
         </div>
+        {picture && <MemoryPicture picture={picture} variant="answer" />}
         {content.meaning && <p className="break-words text-xl font-medium">{content.meaning}</p>}
         {content.example && (
           <div className="rounded-2xl bg-muted p-4">
@@ -68,6 +96,9 @@ export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeC
   }
 
   const chinese = mode === "chinese" && content.meaning.trim() !== "";
+  if (!chinese && picture) {
+    return <PicturePrompt key={card.id} card={card} picture={picture} onFlip={onFlip} />;
+  }
   return (
     <button type="button" onClick={onFlip}
       className={`${frame} cursor-pointer items-center justify-center gap-6 text-center focus-visible:outline-2 focus-visible:outline-primary`}>

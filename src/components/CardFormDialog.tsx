@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { cardInputSchema, splitExampleReading, type Card, type CardInput } from "@/lib/cards";
+import { cardInputSchema, preservePicture, splitExampleReading, splitPicture, type Card, type CardInput } from "@/lib/cards";
 
 const EMPTY: CardInput = { word: "", reading: "", meaning: "", example: "", example_zh: "" };
 
@@ -24,7 +24,7 @@ export function CardFormDialog({
   useEffect(() => {
     if (!open) return;
     const { text, reading } = splitExampleReading(card?.example ?? "");
-    setV(card ? { word: card.word, reading: card.reading, meaning: card.meaning, example: text, example_zh: card.example_zh } : EMPTY);
+    setV(card ? { word: card.word, reading: card.reading, meaning: card.meaning, example: text, example_zh: splitPicture(card.example_zh).text } : EMPTY);
     setExampleReading(reading);
     setErr("");
   }, [open, card]);
@@ -51,8 +51,13 @@ export function CardFormDialog({
             const text = v.example.trim();
             const reading = exampleReading.trim();
             const example = text && reading ? `${text}\n【假名】${reading}` : text;
-            const r = cardInputSchema.safeParse({ ...v, example });
+            const example_zh = preservePicture(v.example_zh, card, v.word);
+            const r = cardInputSchema.safeParse({ ...v, example, example_zh });
             if (!r.success) {
+              if (r.error.issues[0]?.path[0] === "example_zh") {
+                setErr("例句翻译和配图备注合计最多 1000 字");
+                return;
+              }
               setErr(r.error.issues[0]?.path[0] === "example" ? "例句和读音合计最多 1000 字" : "请填写单词（最多 200 字）");
               return;
             }
@@ -74,6 +79,9 @@ export function CardFormDialog({
             </div>
           )}
           {field("example_zh", "例句翻译", true)}
+          {card && splitPicture(card.example_zh).picture && v.word.trim() !== card.word.trim() && (
+            <p className="text-sm text-muted-foreground">更改单词后会移除原来的配图。</p>
+          )}
           {err && <p className="text-sm text-destructive">{err}</p>}
           <Button type="submit" size="touch" className="w-full" disabled={busy}>{busy ? "保存中…" : "保存"}</Button>
           {footer}
