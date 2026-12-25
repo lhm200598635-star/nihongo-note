@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, RotateCcw, Sparkles } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
 import { PracticeCard } from "@/components/PracticeCard";
+import { useDevicePictures } from "@/lib/devicePictures";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useCardActions, useCards, useReviewHistory } from "@/lib/useCards";
@@ -199,6 +200,7 @@ function HistoryResults({ groups, filter, onFilter, loading, isError, onReload, 
 
 function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
   const { cards, loading, mode, scope, isError, refetch } = data;
+  const { pictures } = useDevicePictures(scope);
   const history = useReviewHistory();
   const { grade, bulkAdd, refreshReviews } = useCardActions();
   const [queue, setQueue] = useState<string[] | null>(null);
@@ -389,6 +391,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
   }
 
   const pendingProgress = showingNext && (!repeatMissed || pendingAnswer?.result === "good") ? 1 : 0;
+  const details = contentById.get(current.id) ?? studyContent(current);
   const completedCount = (repeatMissed ? correctCount : doneCount) + pendingProgress;
   const total = completedCount + shown.length;
   const answer = async (result: "good" | "again") => {
@@ -432,7 +435,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
         }}>结束</Button>
       } />
       <Progress value={(completedCount / total) * 100} className="mb-4 h-2" />
-      <PracticeCard card={current} content={contentById.get(current.id) ?? studyContent(current)}
+      <PracticeCard card={current} content={{ ...details, picture: details.picture ?? pictures.get(current.word) }}
         mode={promptMode} flipped={flipped} onFlip={() => setFlipped((value) => !value)} />
 
       {flipped ? (
