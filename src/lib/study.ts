@@ -1,4 +1,4 @@
-import { splitExampleReading, type Card } from "./cards";
+import { splitExampleReading, splitPicture, type Card } from "./cards";
 import { groupTodayReviews, nextTokyoDayStart } from "./history";
 import { isSameDay, reviewDueTime } from "./srs";
 
@@ -45,12 +45,14 @@ export function studyContent(card: Pick<Card, "word" | "meaning" | "example" | "
   const meaning = splitSource(card.meaning);
   const { text: exampleText, reading: exampleReading } = splitExampleReading(card.example);
   const example = splitSource(exampleText);
-  const exampleZh = splitSource(card.example_zh);
+  const { text: translation, picture } = splitPicture(card.example_zh);
+  const exampleZh = splitSource(translation);
   const origin = [meaning, example, exampleZh].find((part) => part.source);
   const topicText = [card.word, meaning.text, example.text, exampleZh.text, origin?.context].join(" ");
 
   return {
     meaning: meaning.text,
+    picture,
     example: example.text,
     exampleReading,
     exampleZh: exampleZh.text,

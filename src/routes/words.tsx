@@ -1,6 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { Plus, Search, Trash2 } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { useDevicePictures } from "@/lib/devicePictures";
+import { Images, Plus, Search, Trash2 } from "lucide-react";
+import { PictureGallery } from "@/components/PictureGallery";
 import { PageHeader } from "@/components/AppShell";
 import { SpeakButton } from "@/components/SpeakButton";
 import { CardFormDialog } from "@/components/CardFormDialog";
@@ -8,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCardActions, useCards } from "@/lib/useCards";
 import { MASTERED_STAGE } from "@/lib/srs";
-import type { Card } from "@/lib/cards";
+import { splitPicture, type Card } from "@/lib/cards";
 
 export const Route = createFileRoute("/words")({
   head: () => ({
@@ -25,17 +28,28 @@ export const Route = createFileRoute("/words")({
 });
 
 function WordsPage() {
-  const { cards, loading } = useCards();
+  const { cards, loading, scope } = useCards();
+  const { pictures: device, loadPack } = useDevicePictures(scope);
+  const packInput = useRef<HTMLInputElement>(null);
   const { add, update, remove } = useCardActions();
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Card | null>(null);
   const [open, setOpen] = useState(false);
+  const [pictures, setPictures] = useState(false);
+  const [limit, setLimit] = useState(100);
+  const edit = (card: Card) => {
+    setEditing(card);
+    setOpen(true);
+  };
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!s) return cards;
-    return cards.filter((c) => [c.word, c.reading, c.meaning, c.example, c.example_zh].some((f) => f.toLowerCase().includes(s)));
-  }, [cards, q]);
+    return cards.filter((c) => {
+      const { text, picture } = splitPicture(c.example_zh);
+      return [c.word, c.reading, c.meaning, c.example, text, (picture ?? device.get(c.word))?.[0] ?? ""].some((f) => f.toLowerCase().includes(s));
+    });
+  }, [cards, q, device]);
 
   return (
     <div>
@@ -44,16 +58,48 @@ function WordsPage() {
       } />
       <div className="relative mb-4">
         <Search className="absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
-        <Input type="search" placeholder="搜索单词、读音、中文…" value={q} onChange={(e) => setQ(e.target.value)} className="h-12 rounded-xl pl-12 text-base" aria-label="搜索" />
+        <Input type="search" placeholder="搜索单词、读音、中文…" value={q} onChange={(e) => {
+          setQ(e.target.value);
+          setLimit(100);
+        }} className="h-12 rounded-xl pl-12 text-base" aria-label="搜索" />
       </div>
-      {loading ? <p className="text-muted-foreground">加载中…</p> : list.length === 0 ? (
+      <div role="group" aria-label="词库视图" className="mb-4 grid grid-cols-2 gap-2">
+        <Button variant={pictures ? "soft" : "default"} size="touch" aria-pressed={!pictures}
+          onClick={() => setPictures(false)}>全部单词</Button>
+        <Button variant={pictures ? "default" : "soft"} size="touch" aria-pressed={pictures}
+          onClick={() => setPictures(true)}><Images aria-hidden="true" />片假名图卡</Button>
+      </div>
+      {loading ? <p className="text-muted-foreground">加载中…</p> : pictures ? (
+        <>
+          <PictureGallery cards={list} edit={edit} device={device} />
+          <div className="my-5 text-center text-xs text-muted-foreground">
+            <Button variant="ghost" size="touch" onClick={() => packInput.current?.click()}>
+              导入本机配图包
+            </Button>
+            <input hidden ref={packInput} type="file" accept=".json,application/json" aria-label="选择配图包"
+              onChange={async (event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (!file) return;
+                try {
+                  if (file.size > 2_000_000) throw new Error();
+                  const size = loadPack(await file.text());
+                  toast.success(`本机已载入 ${size} 条配图，按单词自动匹配`);
+                } catch {
+                  toast.error("无法读取配图包，请检查文件格式和本机存储空间");
+                }
+              }} />
+            <p>配图包仅保存在本机浏览器，不修改云端词卡。</p>
+          </div>
+        </>
+      ) : list.length === 0 ? (
         <p className="py-10 text-center text-muted-foreground">没有找到匹配的单词</p>
       ) : (
         <ul className="space-y-2">
-          {list.map((c) => (
+          {list.slice(0, limit).map((c) => (
             <li key={c.id} className="paper flex items-center gap-3 rounded-2xl p-3">
-              <button className="min-h-12 flex-1 text-left" onClick={() => { setEditing(c); setOpen(true); }}>
-                <div className="flex items-baseline gap-2">
+              <button className="min-h-12 min-w-0 flex-1 break-words text-left" onClick={() => edit(c)}>
+                <div className="flex flex-wrap items-baseline gap-2">
                   <span lang="ja" className="font-jp text-xl font-bold">{c.word}</span>
                   <span lang="ja" className="text-sm text-primary">{c.reading}</span>
                   {c.stage >= MASTERED_STAGE && <span className="rounded-full bg-primary-soft px-2 text-xs text-accent-foreground">已掌握</span>}
@@ -63,13 +109,23 @@ function WordsPage() {
               <SpeakButton text={c.reading || c.word} />
             </li>
           ))}
+          {limit < list.length && (
+            <li>
+              <Button variant="soft" size="touch" className="w-full" onClick={() => setLimit(limit + 100)}>
+                加载更多（还剩 {list.length - limit} 个）
+              </Button>
+            </li>
+          )}
         </ul>
       )}
       <CardFormDialog
         open={open}
         onOpenChange={setOpen}
         card={editing}
-        onSubmit={async (v) => { editing ? await update.mutateAsync({ id: editing.id, patch: v }) : await add.mutateAsync(v); }}
+        onSubmit={async (v) => {
+          if (editing) await update.mutateAsync({ id: editing.id, patch: v });
+          else await add.mutateAsync(v);
+        }}
         footer={editing && (
           <Button type="button" variant="again" size="touch" className="w-full" onClick={async () => {
             if (!confirm(`确定删除「${editing.word}」吗？`)) return;
