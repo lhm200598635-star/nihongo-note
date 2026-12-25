@@ -96,8 +96,12 @@ export function cloudRepo(userId: string): Repo {
     async list() {
       const all: Card[] = [];
       for (let from = 0; ; from += 1000) {
+        // Imports share a timestamp. Use a unique tiebreaker so page boundaries
+        // never duplicate or skip cards from the same batch.
         const { data, error } = await supabase.from("vocab_cards").select(COLS)
-          .order("created_at", { ascending: false }).range(from, from + 999);
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false }).order("id", { ascending: true })
+          .range(from, from + 999);
         if (error) throw error;
         all.push(...(data as Card[]));
         if (data.length < 1000) break;
