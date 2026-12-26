@@ -1,16 +1,26 @@
-import { type Card } from "@/lib/cards";
+import type { Card, Picture } from "@/lib/cards";
 import { displayMeaning } from "@/lib/english";
 import { studyContent } from "@/lib/study";
 import { MASTERED_STAGE } from "@/lib/srs";
 import { SpeakButton } from "./SpeakButton";
 import { useEnglish } from "@/lib/useEnglish";
 import { Contrasts, EnglishLine } from "./WordSupport";
+import { PictureThumbnail } from "./PictureThumbnail";
 
-export function WordRow({ card, edit }: { card: Card; edit: (card: Card) => void }) {
+export function WordRow({
+  card,
+  edit,
+  device,
+}: {
+  card: Card;
+  edit: (card: Card) => void;
+  device?: ReadonlyMap<string, Picture>;
+}) {
   const english = useEnglish(card);
   return (
     <li className="paper flex min-w-0 flex-col gap-1.5 rounded-2xl p-3">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2">
+        <PictureThumbnail card={card} device={device} />
         <button
           type="button"
           className="min-h-12 min-w-0 flex-1 break-words text-left"

@@ -4,12 +4,12 @@ import type { Card } from "@/lib/cards";
 import { studyContent } from "@/lib/study";
 import { SpeakButton } from "./SpeakButton";
 import { MemoryPicture } from "./MemoryPicture";
-import { splitPicture, type Picture } from "@/lib/cards";
+import type { Picture } from "@/lib/cards";
 import { Button } from "./ui/button";
 import { useEnglish } from "@/lib/useEnglish";
 import { Contrasts, EnglishLine } from "./WordSupport";
 import { displayMeaning } from "@/lib/english";
-import { meaningPicture } from "@/lib/meaningPictures";
+import { pictureFor } from "@/lib/meaningPictures";
 import { stopSpeaking } from "@/lib/speech";
 import { definition } from "@/lib/lexeme";
 
@@ -31,7 +31,7 @@ function UnmatchedCards({ cards }: { cards: readonly Card[] }) {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
   return (
-    <details className="mt-4 text-sm text-muted-foreground">
+    <details className="mb-3 text-sm text-muted-foreground">
       <summary className="cursor-pointer py-3">当前结果中还有 {cards.length} 张待配图</summary>
       <p>
         可在本机保存词头、读音和简短释义，方便继续补图。文件不含例句和复习记录，分享前请自行核对。
@@ -125,8 +125,7 @@ export function PictureGallery({
     const items: Illustrated[] = [];
     const missing: Card[] = [];
     for (const card of cards) {
-      const picture =
-        splitPicture(card.example_zh).picture ?? device?.get(card.word) ?? meaningPicture(card);
+      const picture = pictureFor(card, device);
       if (picture) items.push({ card, picture });
       else missing.push(card);
     }
@@ -168,6 +167,7 @@ export function PictureGallery({
           {quiz ? "显示全部答案" : "看图自测"}
         </Button>
       </div>
+      {!quiz && <UnmatchedCards cards={missing} />}
       {quiz && (
         <p className="mb-3 text-sm text-muted-foreground">
           看图说日语，点图核对。这里不计入复习记录。
@@ -188,7 +188,6 @@ export function PictureGallery({
           继续看图（还剩 {items.length - limit} 张）
         </Button>
       )}
-      {!quiz && <UnmatchedCards cards={missing} />}
     </section>
   );
 }
