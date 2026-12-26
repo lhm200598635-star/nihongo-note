@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Eye, EyeOff, Pencil } from "lucide-react";
+import { Eye, EyeOff, Grid2X2, Maximize2, Pencil } from "lucide-react";
 import type { Card } from "@/lib/cards";
 import { studyContent } from "@/lib/study";
 import { SpeakButton } from "./SpeakButton";
@@ -12,10 +12,12 @@ type Illustrated = { card: Card; picture: Picture };
 function PictureCard({
   item: { card, picture },
   quiz,
+  large,
   edit,
 }: {
   item: Illustrated;
   quiz: boolean;
+  large: boolean;
   edit: (card: Card) => void;
 }) {
   const [shown, setShown] = useState(!quiz);
@@ -28,7 +30,7 @@ function PictureCard({
         aria-expanded={shown}
         onClick={() => setShown(!shown)}
       >
-        <MemoryPicture picture={picture} variant="gallery" />
+        <MemoryPicture word={card.word} picture={picture} variant={large ? "large" : "gallery"} />
         {shown ? (
           <span className="block w-full space-y-1 break-words px-1">
             <span className="font-jp block text-xl font-bold leading-snug" lang="ja">
@@ -75,6 +77,7 @@ export function PictureGallery({
   device?: ReadonlyMap<string, Picture>;
 }) {
   const [quiz, setQuiz] = useState(false);
+  const [large, setLarge] = useState(false);
   const [limit, setLimit] = useState(24);
   const items = useMemo(
     () =>
@@ -90,11 +93,21 @@ export function PictureGallery({
   }
   return (
     <section aria-label="片假名图卡">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">{items.length} 张图卡</p>
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        <p className="mr-auto text-sm text-muted-foreground">{items.length} 张图卡</p>
+        <Button
+          variant="ghost"
+          size="touch"
+          className="gap-1.5 px-2 text-sm text-primary"
+          onClick={() => setLarge(!large)}
+        >
+          {large ? <Grid2X2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
+          {large ? "双列" : "大图"}
+        </Button>
         <Button
           variant={quiz ? "default" : "soft"}
           size="touch"
+          className="gap-1.5 px-3 text-sm"
           aria-pressed={quiz}
           onClick={() => setQuiz(!quiz)}
         >
@@ -107,9 +120,9 @@ export function PictureGallery({
           看图说日语，点图核对。这里不计入复习记录。
         </p>
       )}
-      <ul className="grid grid-cols-2 items-start gap-3" key={String(quiz)}>
+      <ul className={`grid gap-3 ${large ? "grid-cols-1" : "grid-cols-2"}`} key={String(quiz)}>
         {items.slice(0, limit).map((item) => (
-          <PictureCard key={item.card.id} item={item} quiz={quiz} edit={edit} />
+          <PictureCard key={item.card.id} item={item} quiz={quiz} large={large} edit={edit} />
         ))}
       </ul>
       {limit < items.length && (

@@ -90,6 +90,7 @@ describe("daily review results", () => {
       expect(screen.getByText("未学習", { exact: true })).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
       expect(screen.getByText("没记住 → 3 天后")).toBeInTheDocument();
+      expect(screen.getByText("记住了 → 15 天后")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "没记住" }));
 
       expect(screen.getByText("剩余 1 · 正在保存")).toBeInTheDocument();
@@ -121,9 +122,17 @@ describe("daily review results", () => {
       const cards = await readCards();
       expect(dailyPlan(cards, new Date(), new Set()).due).toEqual([]);
       const tomorrow = nextTokyoDayStart(new Date());
-      expect(dailyPlan(cards, tomorrow, new Set()).reviews.map(({ id }) => id)).toEqual([
-        "次のカード",
-      ]);
+      expect(dailyPlan(cards, tomorrow, new Set()).reviews).toEqual([]);
+      const start = tokyoDayStart(new Date()).getTime();
+      const remembered = cards.find((c) => c.id === "次のカード")!;
+      expect(Date.parse(remembered.due_at) - Date.parse(remembered.last_reviewed_at!)).toBe(
+        15 * 86_400_000,
+      );
+      for (const day of [2, 7, 14, 15]) {
+        const plan = dailyPlan(cards, new Date(start + day * 86_400_000), new Set());
+        expect(plan.due.includes(remembered)).toBe(day === 15);
+        expect(plan.round.includes(remembered)).toBe(day === 15);
+      }
       const afterThreeDays = nextTokyoDayStart(nextTokyoDayStart(tomorrow));
       expect(dailyPlan(cards, afterThreeDays, new Set()).reviews[0]?.id).toBe("未学習");
     } finally {
@@ -304,7 +313,9 @@ describe("daily review results", () => {
       fireEvent.click(screen.getByRole("button", { name: "开始今日小轮" }));
       expect(screen.queryByText("未学習", { exact: true })).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "播放日语" }));
-      expect(speak).toHaveBeenCalledWith("未学習");
+      expect(speak).toHaveBeenCalledExactlyOnceWith("未学習。未学習の単語を確認します。");
+      expect(screen.queryByText("未学習の単語を確認します。")).not.toBeInTheDocument();
+      expect(screen.queryByText(/还没学过|まだ勉強していません/)).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
       expect(screen.getByText("未学習", { exact: true })).toBeInTheDocument();
     } finally {
@@ -313,28 +324,37 @@ describe("daily review results", () => {
   });
 });
 
-it("gives tomorrow's missed-then-remembered card priority and caps the daily workload", () => {
+it("prioritizes a due recovered card after fifteen days and caps the daily workload", () => {
   const today = new Date(2026, 11, 8, 12);
-  const yesterday = new Date(2026, 11, 7, 12);
-  const old = Array.from({ length: 30 }, (_, i) => makeCard(`old-${i}`, yesterday.toISOString(), {
-    stage: 2, correct_count: 2, last_result: "good", last_reviewed_at: yesterday.toISOString(),
-  }));
+  const lastReview = new Date(2026, 10, 23, 12).toISOString();
+  const old = Array.from({ length: 30 }, (_, i) =>
+    makeCard(`old-${i}`, today.toISOString(), {
+      stage: 2,
+      correct_count: 2,
+      last_result: "good",
+      last_reviewed_at: lastReview,
+    }),
+  );
   const fresh = Array.from({ length: 12 }, (_, i) => makeCard(`new-${i}`, today.toISOString()));
-  const missedYesterday = makeCard("重ねる", today.toISOString(), {
-    stage: 1, correct_count: 1, wrong_count: 1, last_result: "good", last_reviewed_at: yesterday.toISOString(),
+  const recovered = makeCard("重ねる", today.toISOString(), {
+    stage: 1,
+    correct_count: 1,
+    wrong_count: 1,
+    last_result: "good",
+    last_reviewed_at: lastReview,
   });
   const learned = makeCard("new-studied-earlier", today.toISOString(), {
     last_result: "good",
     last_reviewed_at: today.toISOString(),
     correct_count: 1,
   });
-  const cards = [...old, ...fresh, missedYesterday, learned];
+  const cards = [...old, ...fresh, recovered, learned];
   const plan = dailyPlan(cards, today, new Set(["new-studied-earlier"]));
 
   expect(plan.reviews).toHaveLength(DAILY_REVIEW_LIMIT);
-  expect(plan.reviews[0]).toBe(missedYesterday);
+  expect(plan.reviews[0]).toBe(recovered);
   expect(plan.newCards).toHaveLength(DAILY_NEW_LIMIT - 1);
-  expect(plan.round.slice(0, 4)).toEqual([missedYesterday, fresh[0], old[0], fresh[1]]);
+  expect(plan.round.slice(0, 4)).toEqual([recovered, fresh[0], old[0], fresh[1]]);
   expect(new Set(plan.round.map((card) => card.id)).size).toBe(27);
 });
 
@@ -451,6 +471,7 @@ it("preserves both cloud review results when a second device submits a stale cop
     const second = await computer.saveReview(original, "again");
 
     expect(first).toMatchObject({ correct_count: 1, wrong_count: 0, stage: 1, last_result: "good" });
+    expect(Date.parse(first.due_at) - Date.parse(first.last_reviewed_at!)).toBe(15 * 86_400_000);
     expect(second).toMatchObject({ correct_count: 1, wrong_count: 1, stage: 0, last_result: "again" });
     expect(Date.parse(second.due_at) - Date.parse(second.last_reviewed_at!)).toBe(3 * 86_400_000);
     const repeat = await phone.saveReview(first, "again");

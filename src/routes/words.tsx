@@ -64,10 +64,25 @@ function WordsPage() {
         }} className="h-12 rounded-xl pl-12 text-base" aria-label="搜索" />
       </div>
       <div role="group" aria-label="词库视图" className="mb-4 grid grid-cols-2 gap-2">
-        <Button variant={pictures ? "soft" : "default"} size="touch" aria-pressed={!pictures}
-          onClick={() => setPictures(false)}>全部单词</Button>
-        <Button variant={pictures ? "default" : "soft"} size="touch" aria-pressed={pictures}
-          onClick={() => setPictures(true)}><Images aria-hidden="true" />片假名图卡</Button>
+        <Button
+          variant={pictures ? "soft" : "default"}
+          size="touch"
+          aria-pressed={!pictures}
+          disabled={loading}
+          onClick={() => setPictures(false)}
+        >
+          全部单词
+        </Button>
+        <Button
+          variant={pictures ? "default" : "soft"}
+          size="touch"
+          aria-pressed={pictures}
+          disabled={loading}
+          onClick={() => setPictures(true)}
+        >
+          <Images aria-hidden="true" />
+          片假名图卡
+        </Button>
       </div>
       {loading ? <p className="text-muted-foreground">加载中…</p> : pictures ? (
         <>

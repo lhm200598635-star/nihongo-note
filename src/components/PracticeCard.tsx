@@ -1,12 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Image as PictureIcon, Volume2 } from "lucide-react";
 import { MemoryPicture } from "./MemoryPicture";
-import type { Picture } from "@/lib/cards";
+import type { Card, Picture } from "@/lib/cards";
 import { toast } from "sonner";
 import { SpeakButton } from "@/components/SpeakButton";
 import { Button } from "@/components/ui/button";
-import type { Card } from "@/lib/cards";
-import { speakJa } from "@/lib/speech";
+import { speakJa, stopSpeaking } from "@/lib/speech";
 import type { PracticeMode, studyContent } from "@/lib/study";
 
 interface PracticeCardProps {
@@ -17,7 +16,11 @@ interface PracticeCardProps {
   onFlip: () => void;
 }
 
-function PicturePrompt({ card, picture, onFlip }: Pick<PracticeCardProps, "card" | "onFlip"> & {
+function PicturePrompt({
+  card,
+  picture,
+  onFlip,
+}: Pick<PracticeCardProps, "card" | "onFlip"> & {
   picture: Picture;
 }) {
   const [hint, setHint] = useState(false);
@@ -28,14 +31,58 @@ function PicturePrompt({ card, picture, onFlip }: Pick<PracticeCardProps, "card"
         className="flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 rounded-xl text-center focus-visible:outline-primary"
         onClick={onFlip}
       >
-        <span lang="ja" className="font-jp w-full break-words text-4xl font-bold leading-tight sm:text-5xl">{card.word}</span>
-        {hint && <MemoryPicture picture={picture} variant="hint" />}
+        <span
+          lang="ja"
+          className="font-jp w-full break-words text-4xl font-bold leading-tight sm:text-5xl"
+        >
+          {card.word}
+        </span>
+        {hint && <MemoryPicture word={card.word} picture={picture} variant="hint" />}
         <span className="text-sm text-muted-foreground">先想读音和意思，再翻卡核对。</span>
       </button>
-      <Button type="button" variant="ghost" size="touch" aria-expanded={hint}
-        onClick={() => setHint(!hint)} className="text-primary">
-        <PictureIcon aria-hidden="true" />{hint ? "收起图片" : "看图提示"}
+      <Button
+        type="button"
+        variant="ghost"
+        size="touch"
+        aria-expanded={hint}
+        onClick={() => setHint(!hint)}
+        className="text-primary"
+      >
+        <PictureIcon aria-hidden="true" />
+        {hint ? "收起图片" : "看图提示"}
       </Button>
+    </div>
+  );
+}
+
+function ListeningPrompt({
+  reading,
+  example,
+  frame,
+}: {
+  reading: string;
+  example: string;
+  frame: string;
+}) {
+  // One user gesture and one utterance. Two speakJa calls would cancel the word.
+  const pause = /[。！？.!?]$/u.test(reading) ? "" : "。";
+  const prompt = example ? reading + pause + example : reading;
+  useEffect(() => stopSpeaking, []);
+  return (
+    <div className={`${frame} items-center justify-center gap-4`}>
+      <Button
+        type="button"
+        size="xl"
+        onClick={() => {
+          if (!speakJa(prompt)) toast.error("此浏览器暂时无法播放日语");
+        }}
+      >
+        <Volume2 aria-hidden="true" />
+        播放日语
+      </Button>
+      <p className="text-center text-sm text-muted-foreground">
+        {example ? "听单词和例句，想想这个词的意思。" : "暂无例句，听单词猜意思。"}
+      </p>
     </div>
   );
 }
@@ -47,51 +94,98 @@ export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeC
 
   if (flipped) {
     return (
-      <section aria-label="词卡答案" className={`${frame} gap-4`}>
+      <section
+        aria-label="词卡答案"
+        className={
+          picture
+            ? "paper flex min-h-[22rem] w-full min-w-0 flex-col gap-2.5 rounded-3xl p-4 sm:gap-3 sm:p-5"
+            : `${frame} gap-4`
+        }
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p lang="ja" className="font-jp break-words text-4xl font-bold">{card.word}</p>
-            {card.reading && <p lang="ja" className="mt-1 break-words text-lg text-primary">{card.reading}</p>}
+            <p
+              lang="ja"
+              className={
+                picture
+                  ? "font-jp break-words text-3xl font-bold min-[365px]:text-4xl"
+                  : "font-jp break-words text-4xl font-bold"
+              }
+            >
+              {card.word}
+            </p>
+            {card.reading && (
+              <p lang="ja" className="mt-1 break-words text-lg text-primary">
+                {card.reading}
+              </p>
+            )}
           </div>
-          <SpeakButton text={reading} label="朗读单词" />
+          <div className="flex shrink-0 items-center gap-1">
+            {picture && (
+              <Button
+                variant="ghost"
+                size="touch"
+                className="px-1 text-sm text-primary"
+                onClick={onFlip}
+              >
+                翻回题面
+              </Button>
+            )}
+            <SpeakButton text={reading} label="朗读单词" />
+          </div>
         </div>
-        {picture && <MemoryPicture picture={picture} variant="answer" />}
+        {picture && <MemoryPicture word={card.word} picture={picture} variant="answer" />}
         {content.meaning && <p className="break-words text-xl font-medium">{content.meaning}</p>}
         {content.example && (
-          <div className="rounded-2xl bg-muted p-4">
+          <div className={picture ? "rounded-2xl bg-muted p-3 sm:p-4" : "rounded-2xl bg-muted p-4"}>
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 break-words">
-                <p lang="ja" className="font-jp text-lg leading-relaxed">{content.example}</p>
+                <p lang="ja" className="font-jp text-lg leading-relaxed">
+                  {content.example}
+                </p>
                 {content.exampleReading && (
-                  <p lang="ja" className="font-jp mt-1 text-base text-muted-foreground">{content.exampleReading}</p>
+                  <p lang="ja" className="font-jp mt-1 text-base text-muted-foreground">
+                    {content.exampleReading}
+                  </p>
                 )}
               </div>
-              <SpeakButton text={content.exampleReading || content.example} label="朗读例句" size="icon" />
+              <SpeakButton
+                text={content.exampleReading || content.example}
+                label="朗读例句"
+                size="icon"
+              />
             </div>
-            {content.exampleZh && <p className="mt-1 break-words text-sm text-muted-foreground">{content.exampleZh}</p>}
+            {content.exampleZh && (
+              <p className="mt-1 break-words text-sm text-muted-foreground">{content.exampleZh}</p>
+            )}
           </div>
         )}
         {content.note && (
           <div className="min-w-0 break-words text-sm text-muted-foreground">
-            <p className="font-medium">{content.source} · {content.note}</p>
+            <p className="font-medium">
+              {content.source} · {content.note}
+            </p>
             {content.context && <p className="mt-1 whitespace-pre-line">{content.context}</p>}
           </div>
         )}
-        <Button variant="ghost" size="touch" className="mt-auto self-end" onClick={onFlip}>翻回题面</Button>
+        {!picture && (
+          <Button variant="ghost" size="touch" className="mt-auto self-end" onClick={onFlip}>
+            翻回题面
+          </Button>
+        )}
       </section>
     );
   }
 
   if (mode === "listening") {
+    const example = content.exampleReading?.trim() || content.example.trim();
     return (
-      <div className={`${frame} items-center justify-center gap-4`}>
-        <Button size="xl" onClick={() => {
-          if (!speakJa(reading)) toast.error("此浏览器暂时无法播放日语");
-        }}>
-          <Volume2 aria-hidden="true" />播放日语
-        </Button>
-        <p className="text-center text-sm text-muted-foreground">听完先想一想中文意思。</p>
-      </div>
+      <ListeningPrompt
+        key={card.id}
+        reading={reading.trim() || card.word}
+        example={example}
+        frame={frame}
+      />
     );
   }
 
@@ -100,14 +194,21 @@ export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeC
     return <PicturePrompt key={card.id} card={card} picture={picture} onFlip={onFlip} />;
   }
   return (
-    <button type="button" onClick={onFlip}
-      className={`${frame} cursor-pointer items-center justify-center gap-6 text-center focus-visible:outline-2 focus-visible:outline-primary`}>
+    <button
+      type="button"
+      onClick={onFlip}
+      className={`${frame} cursor-pointer items-center justify-center gap-6 text-center focus-visible:outline-2 focus-visible:outline-primary`}
+    >
       {chinese ? (
         <p className="max-w-full break-words text-3xl font-bold leading-tight">{content.meaning}</p>
       ) : (
-        <p lang="ja" className="font-jp max-w-full break-words text-5xl font-bold leading-tight">{card.word}</p>
+        <p lang="ja" className="font-jp max-w-full break-words text-5xl font-bold leading-tight">
+          {card.word}
+        </p>
       )}
-      <p className="text-sm text-muted-foreground">{chinese ? "先把日语说出来，再翻卡核对。" : "先想读音和意思，再翻卡核对。"}</p>
+      <p className="text-sm text-muted-foreground">
+        {chinese ? "先把日语说出来，再翻卡核对。" : "先想读音和意思，再翻卡核对。"}
+      </p>
     </button>
   );
 }

@@ -138,6 +138,15 @@
 @utility safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 0.5rem); }
 @utility safe-top { padding-top: env(safe-area-inset-top); }
 
+/* Keep grading reachable above the fixed nav, even on long illustrated cards.
+   In landscape the short viewport needs the space for the answer itself. */
+@media (min-height: 30rem) {
+  .review-actions {
+    position: sticky;
+    bottom: calc(4rem + 1px + max(env(safe-area-inset-bottom), 0.5rem));
+  }
+}
+
 .flip { perspective: 1200px; }
 .flip-inner { transition: transform 0.45s cubic-bezier(.2,.7,.2,1); transform-style: preserve-3d; }
 .flip-inner.is-flipped { transform: rotateY(180deg); }

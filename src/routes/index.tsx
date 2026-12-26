@@ -7,7 +7,13 @@ import { useDevicePictures } from "@/lib/devicePictures";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useCardActions, useCards, useReviewHistory } from "@/lib/useCards";
-import { FIRST_MISS_DAYS, REPEAT_MISS_DAYS, missedIntervalDays, nextIntervalDays } from "@/lib/srs";
+import {
+  FIRST_MISS_DAYS,
+  MIN_GOOD_DAYS,
+  REPEAT_MISS_DAYS,
+  missedIntervalDays,
+  nextIntervalDays,
+} from "@/lib/srs";
 import {
   groupTodayReviews,
   historicalReviewGroups,
@@ -36,7 +42,10 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "今日复习 · 我的日语词库" },
-      { name: "description", content: "按 1/2/4/7/15/30 天间隔复习日语单词，翻卡查看读音、意思和例句。" },
+      {
+        name: "description",
+        content: `记住的词至少间隔 ${MIN_GOOD_DAYS} 天再复习，翻卡查看读音、意思和例句。`,
+      },
       { property: "og:title", content: "今日复习 · 我的日语词库" },
       { property: "og:description", content: "按间隔复习日语单词的闪卡。" },
       { property: "og:type", content: "website" },
@@ -301,8 +310,8 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
             待练旧词 {plan.reviews.length} 个 · 新词 {plan.newCards.length} 个
           </p>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            每天至少 {DAILY_MINIMUM} 个，旧词不足时用新词补足。没记住的词 {FIRST_MISS_DAYS}{" "}
-            天后再练，连续没记住则隔 {REPEAT_MISS_DAYS} 天。
+            每天至少 {DAILY_MINIMUM} 个，旧词不足时用新词补足。记住的词至少隔 {MIN_GOOD_DAYS}{" "}
+            天再练。没记住的词隔 {FIRST_MISS_DAYS} 天，连续没记住隔 {REPEAT_MISS_DAYS} 天。
           </p>
           {todayTotal < DAILY_MINIMUM && (
             <p className="mt-1 text-sm text-muted-foreground">
@@ -439,7 +448,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
         mode={promptMode} flipped={flipped} onFlip={() => setFlipped((value) => !value)} />
 
       {flipped ? (
-        <div className="mt-5 grid grid-cols-2 gap-3">
+        <div className="review-actions z-10 mt-1 grid grid-cols-2 gap-x-3 gap-y-1.5 bg-background py-3">
           <Button variant="again" size="xl" disabled={!!pendingAnswer} onClick={() => void answer("again")}><RotateCcw />没记住</Button>
           <Button size="xl" disabled={!!pendingAnswer} onClick={() => void answer("good")}><Check />记住了</Button>
           <p className="text-center text-xs text-muted-foreground">

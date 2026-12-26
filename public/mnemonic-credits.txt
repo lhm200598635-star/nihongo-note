@@ -1,3 +1,7 @@
+The mnemonic-v2 illustrations were generated with OpenAI image generation for this vocabulary app. They are served as local WebP files.
+000–562 retain the v1 cue indices. 563–575 are alternate scenes selected locally for specific headwords.
+
+The following notice pertains to the retired mnemonic-v1 sheets in earlier versions.
 Illustrations in mnemonic-v1-*.webp include Microsoft Fluent Emoji (https://github.com/microsoft/fluentui-emoji) distributed by @lobehub/fluent-emoji-3d v1.1.0.
 
     MIT License

@@ -40,8 +40,10 @@ const srsSchema = z.object({
 
 export type ImportedCard = CardInput & Partial<SrsState>;
 
+export const PICTURE_COUNT = 563;
+
 // Append a small versioned note to each private card. The public app only
-// knows how to render indices in the bundled sheets, never a personal word list.
+// knows how to render indices in the bundled illustrations, never a personal word list.
 export type Picture = readonly [caption: string, first: number, ...rest: number[]];
 
 export function splitPicture(value: string): {
@@ -53,7 +55,8 @@ export function splitPicture(value: string): {
   const match = /(?:^|\r?\n)【配图1】(\d{1,3}(?:,\d{1,3}){0,2}) ([^\r\n]{1,64})$/u.exec(value);
   if (!match || !match[1] || !match[2]?.trim()) return plain;
   const [first, ...rest] = match[1].split(",").map(Number);
-  if (first === undefined || first > 562 || rest.some((id) => id > 562)) return plain;
+  if (first === undefined || first >= PICTURE_COUNT || rest.some((id) => id >= PICTURE_COUNT))
+    return plain;
   return {
     text: value.slice(0, match.index),
     note: match[0].trimStart(),

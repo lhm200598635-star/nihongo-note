@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { PageHeader } from "@/components/AppShell";
 import { useCards } from "@/lib/useCards";
-import { INTERVALS_DAYS, MASTERED_STAGE, isDue, isSameDay } from "@/lib/srs";
+import { MASTERED_STAGE, isDue, isSameDay } from "@/lib/srs";
 
 export const Route = createFileRoute("/stats")({
   head: () => ({
@@ -39,7 +39,8 @@ function StatsPage() {
     ["单词总数", s.total], ["今日待复习", s.due], ["今日已复习", s.today],
     ["已掌握", s.mastered], ["正确率", `${s.accuracy}%`], ["错题", s.mistakes],
   ] as const;
-  const stageLabel = (i: number) => (i === 0 ? "新词" : i === MASTERED_STAGE ? "掌握" : `${INTERVALS_DAYS[i - 1]}天`);
+  const stageLabel = (i: number) =>
+    i === 0 ? "初学/重学" : i === MASTERED_STAGE ? "已掌握" : `连对 ${i} 次`;
   return (
     <div>
       <PageHeader title="学习统计" />
@@ -56,7 +57,7 @@ function StatsPage() {
         <ul className="space-y-2">
           {s.stages.map((n, i) => (
             <li key={i} className="flex items-center gap-3 text-sm">
-              <span className="w-12 text-muted-foreground">{stageLabel(i)}</span>
+              <span className="w-16 shrink-0 text-muted-foreground">{stageLabel(i)}</span>
               <div className="h-3 flex-1 rounded-full bg-muted">
                 <div className="h-3 rounded-full bg-primary" style={{ width: `${(n / max) * 100}%` }} />
               </div>

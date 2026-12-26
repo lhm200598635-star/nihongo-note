@@ -71,10 +71,10 @@ describe("picture mnemonics", () => {
     expect(screen.queryByRole("img")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "看图提示" }));
     const hint = screen.getByRole("img");
-    expect(hint.querySelector("img")).toHaveAttribute(
-      "src",
-      expect.stringMatching(/^\/mnemonic-v1-[0-5]\.webp$/),
-    );
+    expect(Array.from(hint.querySelectorAll("img"), (img) => img.getAttribute("src"))).toEqual([
+      "/mnemonic-v2/029.webp",
+      "/mnemonic-v2/242.webp",
+    ]);
     expect(screen.queryByText(/测试一|提示一/)).toBeNull();
     expect(flip).not.toHaveBeenCalled();
     rerender(
@@ -90,6 +90,35 @@ describe("picture mnemonics", () => {
     expect(screen.getByText(/提示一/)).toBeInTheDocument();
     expect(screen.getByText(card.example)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "朗读单词：" + card.reading })).toBeInTheDocument();
+  });
+
+  it("shows a wide scene in all views and stays usable when it fails to load", () => {
+    const item = { ...card, word: "ガンダム", example_zh: "【配图1】161,283 提示" };
+    const flip = vi.fn();
+    const props = { card: item, content: studyContent(item), onFlip: flip };
+    const { rerender } = render(<PracticeCard {...props} mode="japanese" flipped={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "看图提示" }));
+    const scene = () => screen.getByRole("img").querySelector("img")!;
+    expect(scene()).toHaveAttribute("src", "/mnemonic-v2/563.webp");
+    fireEvent.error(scene());
+    expect(scene()).toBeNull();
+    fireEvent.click(screen.getByRole("img"));
+    expect(flip).toHaveBeenCalledOnce();
+    rerender(<PracticeCard {...props} mode="japanese" flipped />);
+    expect(scene()).toHaveAttribute("src", "/mnemonic-v2/563.webp");
+    fireEvent.error(scene());
+    expect(screen.getByText(item.meaning)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "翻回题面" }));
+    expect(flip).toHaveBeenCalledTimes(2);
+    rerender(<PictureGallery cards={[item]} edit={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "看图自测" }));
+    fireEvent.click(screen.getByRole("button", { name: "大图" }));
+    expect(scene()).toHaveAttribute("src", "/mnemonic-v2/563.webp");
+    expect(scene()).toHaveAttribute("loading", "lazy");
+    expect(screen.queryByText(item.word)).toBeNull();
+    fireEvent.click(screen.getByText("点图看答案"));
+    fireEvent.click(screen.getByRole("button", { name: "双列" }));
+    expect(screen.getByText(item.word)).toBeInTheDocument();
   });
 
   it("allows independent picture quizzes and still opens the correct card for editing", () => {
