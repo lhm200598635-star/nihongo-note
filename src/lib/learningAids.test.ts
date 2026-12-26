@@ -33,7 +33,7 @@ describe("local meaning-based pictures", () => {
     ["空く", "人变少、变得不拥挤", "すく", 609],
     ["空く", "座位空出来", "あく", 611],
     ["空く", "肚子饿", "すく", 636],
-    ["空く", "有空闲时间", "あく", undefined],
+    ["空く", "有空闲时间", "あく", 829],
     ["慣れない", "不习惯、不熟悉", "なれない", 610],
     ["慣れる", "习惯", "なれる", 613],
     ["折り返す", "回电话", "おりかえす", 595],
@@ -58,18 +58,18 @@ describe("local meaning-based pictures", () => {
     ["キーボード", "电子琴", "", 140],
     ["キーボード", "电脑键盘", "", 757],
     ["コード", "和弦", "", 742],
-    ["コード", "代码", "", undefined],
+    ["コード", "代码", "", 850],
     ["アイス", "冰块", "", 165],
     ["アイス", "冰淇淋", "", 345],
     ["アイス", "冰 (ice)", "", 165],
     ["ダイヤ", "钻石", "", 233],
-    ["ダイヤ", "列车运行时刻表", "", undefined],
+    ["ダイヤ", "列车运行时刻表", "", 857],
     ["ボール", "球", "", 128],
     ["ボール", "搅拌盆", "", 53],
     ["アップル", "苹果公司", "", undefined],
     ["アップル", "苹果", "", 202],
     ["バレー", "排球", "", 221],
-    ["バレー", "山谷", "", undefined],
+    ["バレー", "山谷", "", 1074],
     ["リハーサルをする", "进行彩排", "", 601],
   ])("matches %s / %s without partial-word guessing", (word, meaning, reading, id) => {
     expect(meaningPicture(term(word, meaning, reading))?.[1]).toBe(id);
@@ -77,7 +77,7 @@ describe("local meaning-based pictures", () => {
 
   it("covers every image with unique normalized headwords and definitions", () => {
     const rows = allArt.trim().split("\n");
-    expect(rows).toHaveLength(792);
+    expect(rows).toHaveLength(1344);
     const jp: string[] = [];
     const zh: string[] = [];
     rows.forEach((row, n) => {
