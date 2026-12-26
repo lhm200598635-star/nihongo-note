@@ -6,7 +6,7 @@ import { nextTokyoDayStart, tokyoDayStart } from "@/lib/history";
 import { review } from "@/lib/srs";
 import { cloudRepo, localRepo } from "@/lib/store";
 import * as speech from "@/lib/speech";
-import { DAILY_NEW_LIMIT, DAILY_REVIEW_LIMIT, dailyPlan, readDailyNewCards } from "@/lib/study";
+import { DAILY_NEW_LIMIT, DAILY_TARGET, dailyPlan, readDailyNewCards } from "@/lib/study";
 import { Route } from "@/routes/index";
 import { Route as WordsRoute } from "@/routes/words";
 import { Route as StatsRoute } from "@/routes/stats";
@@ -116,7 +116,7 @@ describe("daily review results", () => {
       Array.from({ length: 60 }, (_, i) => makeCard("語" + i, new Date().toISOString())),
       StatsRoute.options.component,
     );
-    expect(await screen.findByText("旧词 0 · 新词 20")).toBeVisible();
+    expect(await screen.findByText("旧词 0 · 新词 50")).toBeVisible();
     expect(screen.getByText("—")).toBeVisible();
   });
 
@@ -249,18 +249,18 @@ describe("daily review results", () => {
     const last = new Date(now.getTime() - 3 * 86_400_000).toISOString();
     fixture([
       makeCard("落ち葉", last, { last_result: "again", last_reviewed_at: last, wrong_count: 1 }),
-      ...Array.from({ length: 25 }, (_, i) => makeCard(`新語${i}`, now.toISOString())),
+      ...Array.from({ length: 55 }, (_, i) => makeCard(`新語${i}`, now.toISOString())),
     ]);
-    expect(await screen.findByText("已练 0 / 20 个")).toBeInTheDocument();
-    expect(screen.getByText("待练旧词 1 个 · 新词 19 个")).toBeInTheDocument();
+    expect(await screen.findByText("已练 0 / 50 个")).toBeInTheDocument();
+    expect(screen.getByText("待练旧词 1 个 · 新词 49 个")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "开始今日小轮" }));
     fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
     expect(screen.getByText("轮末重练一次 · 明天复习")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "没记住" }));
-    await screen.findByText("剩余 20");
+    await screen.findByText("剩余 50");
     fireEvent.click(screen.getByRole("button", { name: "结束" }));
-    expect(await screen.findByText("已练 1 / 20 个")).toBeInTheDocument();
-    expect(screen.getByText("待练旧词 0 个 · 新词 19 个")).toBeInTheDocument();
+    expect(await screen.findByText("已练 1 / 50 个")).toBeInTheDocument();
+    expect(screen.getByText("待练旧词 0 个 · 新词 49 个")).toBeInTheDocument();
     const today = within(screen.getByRole("region", { name: "今日复习结果" }));
     expect(today.getByRole("button", { name: "没记住 1" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "开始今日小轮" }));
@@ -425,7 +425,7 @@ describe("daily review results", () => {
 it("prioritizes a due recovered card after fifteen days and caps the daily workload", () => {
   const today = new Date(2026, 11, 8, 12);
   const lastReview = new Date(2026, 10, 23, 12).toISOString();
-  const old = Array.from({ length: 30 }, (_, i) =>
+  const old = Array.from({ length: 60 }, (_, i) =>
     makeCard(`old-${i}`, today.toISOString(), {
       stage: 2,
       correct_count: 2,
@@ -449,19 +449,19 @@ it("prioritizes a due recovered card after fifteen days and caps the daily workl
   const cards = [...old, ...fresh, recovered, learned];
   const plan = dailyPlan(cards, today, new Set(["new-studied-earlier"]));
 
-  expect(plan.reviews).toHaveLength(DAILY_REVIEW_LIMIT);
+  expect(plan.reviews).toHaveLength(DAILY_TARGET - DAILY_NEW_LIMIT);
   expect(plan.reviews[0]).toBe(recovered);
   expect(plan.newCards).toHaveLength(DAILY_NEW_LIMIT - 1);
   expect(plan.round.slice(0, 4)).toEqual([recovered, fresh[0], old[0], fresh[1]]);
-  expect(new Set(plan.round.map((card) => card.id)).size).toBe(27);
+  expect(new Set(plan.round.map((card) => card.id)).size).toBe(49);
 });
 
 describe("daily round size", () => {
   const now = new Date("2026-12-22T03:00:00Z");
   const today = now.toISOString();
   const oldDate = "2026-12-15T03:00:00Z";
-  const fresh = Array.from({ length: 40 }, (_, i) => makeCard(`fresh-${i}`, today));
-  const old = Array.from({ length: 40 }, (_, i) =>
+  const fresh = Array.from({ length: 100 }, (_, i) => makeCard(`fresh-${i}`, today));
+  const old = Array.from({ length: 100 }, (_, i) =>
     makeCard(`old-${i}`, oldDate, {
       last_result: "again",
       last_reviewed_at: oldDate,
@@ -470,16 +470,23 @@ describe("daily round size", () => {
   );
 
   it.each([
-    [0, 20],
-    [5, 15],
-    [12, 8],
-    [18, 8],
-    [40, 8],
+    [0, 50],
+    [5, 45],
+    [12, 38],
+    [42, 8],
+    [70, 8],
   ])("fills the daily plan for %i due reviews with %i new words", (count, newCount) => {
     const plan = dailyPlan([...old.slice(0, count), ...fresh], now, new Set());
     expect(plan.newCards).toHaveLength(newCount);
-    expect(plan.reviews).toHaveLength(Math.min(count, 20));
+    expect(plan.reviews).toHaveLength(Math.min(count, 42));
     expect(new Set(plan.round.map((c) => c.id)).size).toBe(plan.round.length);
+  });
+
+  it("counts earlier work and fills unused new slots with due reviews", () => {
+    const done = fresh.slice(0, 20).map((card) => review(card, "good", now));
+    expect(dailyPlan([...done, ...old], now, new Set()).round).toHaveLength(30);
+    expect(dailyPlan(old, now, new Set()).round).toHaveLength(50);
+    expect(dailyPlan([...old, ...fresh.slice(0, 1)], now, new Set()).reviews).toHaveLength(49);
   });
 
   it("does not pull missed words or future reviews forward to meet the minimum", () => {
@@ -498,18 +505,18 @@ describe("daily round size", () => {
     expect(plan.round).toEqual(available);
   });
 
-  it("continues the same 20 words on another device with an empty progress cache", () => {
-    const done = fresh.slice(0, 20).map((card) => ({
+  it("continues the same 50 words on another device with an empty progress cache", () => {
+    const done = fresh.slice(0, 50).map((card) => ({
       ...card,
       last_reviewed_at: today,
       last_result: "again" as const,
       wrong_count: 1,
     }));
-    const later = fresh.slice(20);
-    expect(dailyPlan([...done.slice(0, 7), ...later], now, new Set()).round).toHaveLength(13);
+    const later = fresh.slice(50);
+    expect(dailyPlan([...done.slice(0, 7), ...later], now, new Set()).round).toHaveLength(43);
     expect(dailyPlan([...done, ...later], now, new Set()).round).toHaveLength(0);
     const tomorrow = dailyPlan([...done, ...later], nextTokyoDayStart(now), new Set());
-    expect(tomorrow.reviews).toEqual(done);
+    expect(tomorrow.reviews).toEqual(done.slice(0, 42));
     expect(tomorrow.newCards).toEqual(later.slice(0, DAILY_NEW_LIMIT));
   });
 
@@ -522,7 +529,7 @@ describe("daily round size", () => {
     let date = now;
     for (let day = 0; day < 14; day++) {
       const plan = dailyPlan([...deck.values()], date, new Set());
-      expect(plan.round.length).toBeGreaterThanOrEqual(20);
+      expect(plan.round.length).toBe(50);
       expect(plan.newCards.length).toBeGreaterThanOrEqual(8);
       for (const card of plan.round) {
         if (card.last_reviewed_at) {
