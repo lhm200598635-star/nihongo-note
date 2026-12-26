@@ -68,7 +68,12 @@ function PictureCard({
           setShown(!shown);
         }}
       >
-        <MemoryPicture word={card.word} picture={picture} variant={large ? "large" : "gallery"} />
+        <MemoryPicture
+          concealed={!shown}
+          word={card.word}
+          picture={picture}
+          variant={large ? "large" : "gallery"}
+        />
         {shown ? (
           <span className="block w-full space-y-1 break-words px-1">
             <span className="font-jp block text-xl font-bold leading-snug" lang="ja">

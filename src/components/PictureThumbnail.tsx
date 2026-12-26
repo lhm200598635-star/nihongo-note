@@ -38,7 +38,7 @@ export function PictureThumbnail({
         <img
           key={first}
           src={pictureSrc(first)}
-          alt=""
+          alt={`${card.word} 助记图缩略图`}
           loading="lazy"
           decoding="async"
           onError={() => setFailed(first)}

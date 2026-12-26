@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Image as PictureIcon, Undo2, Volume2 } from "lucide-react";
+import { pictureScenes, pictureSrc } from "@/lib/pictureScenes";
 import { MemoryPicture } from "./MemoryPicture";
 import { useEnglish } from "@/lib/useEnglish";
 import { Contrasts, EnglishLine } from "./WordSupport";
@@ -95,6 +96,13 @@ export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeC
   const reading = card.reading || card.word;
   const picture = content.picture ?? meaningPicture(card);
   const english = useEnglish(card, flipped);
+  useEffect(() => {
+    if (flipped || !picture) return;
+    for (const id of pictureScenes(card.word, picture)) {
+      const image = new Image();
+      image.src = pictureSrc(id);
+    }
+  }, [card.word, picture, flipped]);
   useEffect(() => {
     if (flipped) return stopSpeaking;
     return undefined;

@@ -86,7 +86,7 @@ describe("picture mnemonics", () => {
     rerender(<PracticeCard {...props} mode="chinese" />);
     expect(screen.queryByRole("img")).toBeNull();
     rerender(<PracticeCard {...props} mode="listening" flipped />);
-    expect(screen.getByRole("img", { name: "联想图" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /助记图/ })).toBeInTheDocument();
     expect(screen.getByText(/提示一/)).toBeInTheDocument();
     expect(screen.getByText(card.example)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "朗读单词：" + card.reading })).toBeInTheDocument();
@@ -130,8 +130,10 @@ describe("picture mnemonics", () => {
       />,
     );
     expect(screen.getByText("2 张图卡")).toBeInTheDocument();
+    expect(screen.getAllByAltText(/助记图/).length).toBeGreaterThanOrEqual(2);
     fireEvent.click(screen.getByRole("button", { name: "看图自测" }));
     expect(screen.queryByText(card.word)).toBeNull();
+    expect(screen.getAllByAltText(/猜词用的场景助记图/).length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText(other.word)).toBeNull();
     expect(screen.queryByRole("button", { name: /朗读/ })).toBeNull();
     const first = within(screen.getAllByRole("listitem")[0]!);
