@@ -17,7 +17,7 @@ import {
 import { useReviewDay } from "@/lib/useReviewDay";
 import { SEED_CARDS } from "@/lib/seed";
 import {
-  DAILY_MINIMUM,
+  DAILY_TARGET,
   dailyPlan,
   isNewCard,
   practiceModes,
@@ -360,12 +360,12 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
             待练旧词 {plan.reviews.length} 个 · 新词 {plan.newCards.length} 个
           </p>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            每天至少 {DAILY_MINIMUM} 个，旧词不足时用新词补足。记住后依次间隔{" "}
-            {INTERVALS.join(" / ")} 天。没记住会在轮末重练一次，明天再复习。
+            每天练 {DAILY_TARGET} 个，已练的词计入当天进度。记住后依次间隔 {INTERVALS.join(" / ")}{" "}
+            天。没记住会在轮末重练一次，明天再复习。
           </p>
-          {todayTotal < DAILY_MINIMUM && (
+          {todayTotal < DAILY_TARGET && (
             <p className="mt-1 text-sm text-muted-foreground">
-              今天可练的词不足 {DAILY_MINIMUM} 个，未到期的词不会提前出现。
+              今天可练的词不足 {DAILY_TARGET} 个，未到期的词不会提前出现。
             </p>
           )}
           <div role="group" aria-label="选择练习方式" className="mt-4 grid grid-cols-3 gap-2">
