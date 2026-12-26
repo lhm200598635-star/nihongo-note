@@ -6,8 +6,42 @@ import { SpeakButton } from "./SpeakButton";
 import { MemoryPicture } from "./MemoryPicture";
 import { splitPicture, type Picture } from "@/lib/cards";
 import { Button } from "./ui/button";
+import { useEnglish } from "@/lib/useEnglish";
+import { Contrasts, EnglishLine } from "./WordSupport";
+import { displayMeaning } from "@/lib/english";
+import { meaningPicture } from "@/lib/meaningPictures";
+import { stopSpeaking } from "@/lib/speech";
+import { definition } from "@/lib/lexeme";
 
 type Illustrated = { card: Card; picture: Picture };
+
+function UnmatchedCards({ cards }: { cards: readonly Card[] }) {
+  if (!cards.length) return null;
+  function download() {
+    const entries = cards.map(({ word, reading, meaning }) => ({
+      word,
+      reading,
+      meaning: definition(meaning).split("\n")[0]?.slice(0, 80) ?? "",
+    }));
+    const file = new Blob([JSON.stringify({ entries }, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.download = "待配图词单.json";
+    a.href = URL.createObjectURL(file);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  return (
+    <details className="mt-4 text-sm text-muted-foreground">
+      <summary className="cursor-pointer py-3">当前结果中还有 {cards.length} 张待配图</summary>
+      <p>
+        可在本机保存词头、读音和简短释义，方便继续补图。文件不含例句和复习记录，分享前请自行核对。
+      </p>
+      <Button size="touch" variant="soft" className="mt-2" onClick={download}>
+        导出待配图词单
+      </Button>
+    </details>
+  );
+}
 
 function PictureCard({
   item: { card, picture },
@@ -21,6 +55,7 @@ function PictureCard({
   edit: (card: Card) => void;
 }) {
   const [shown, setShown] = useState(!quiz);
+  const english = useEnglish(card, shown);
   const { meaning } = studyContent(card);
   return (
     <li className="paper flex min-w-0 flex-col rounded-2xl p-2">
@@ -28,7 +63,10 @@ function PictureCard({
         type="button"
         className="flex w-full flex-1 flex-col items-center gap-2 rounded-xl pb-2 text-center focus-visible:outline-primary"
         aria-expanded={shown}
-        onClick={() => setShown(!shown)}
+        onClick={() => {
+          if (shown) stopSpeaking();
+          setShown(!shown);
+        }}
       >
         <MemoryPicture word={card.word} picture={picture} variant={large ? "large" : "gallery"} />
         {shown ? (
@@ -41,15 +79,19 @@ function PictureCard({
                 {card.reading}
               </span>
             )}
-            <span className="block text-sm font-medium">{meaning}</span>
-            <span className="block text-xs leading-relaxed text-muted-foreground">
-              {picture[0]}
-            </span>
+            <span className="block text-sm font-medium">{displayMeaning(meaning, english)}</span>
+            {picture[0] && (
+              <span className="block text-xs leading-relaxed text-muted-foreground">
+                {picture[0]}
+              </span>
+            )}
           </span>
         ) : (
           <span className="py-1 text-sm font-medium text-primary">点图看答案</span>
         )}
       </button>
+      {shown && <EnglishLine entry={english} narrow={!large} />}
+      {shown && <Contrasts card={card} />}
       {shown && (
         <div className="mt-auto flex items-center justify-between border-t pt-1">
           <Button
@@ -79,20 +121,28 @@ export function PictureGallery({
   const [quiz, setQuiz] = useState(false);
   const [large, setLarge] = useState(false);
   const [limit, setLimit] = useState(24);
-  const items = useMemo(
-    () =>
-      cards.flatMap((card) => {
-        const picture = splitPicture(card.example_zh).picture ?? device?.get(card.word);
-        return picture ? [{ card, picture }] : [];
-      }),
-    [cards, device],
-  );
+  const { items, missing } = useMemo(() => {
+    const items: Illustrated[] = [];
+    const missing: Card[] = [];
+    for (const card of cards) {
+      const picture =
+        splitPicture(card.example_zh).picture ?? device?.get(card.word) ?? meaningPicture(card);
+      if (picture) items.push({ card, picture });
+      else missing.push(card);
+    }
+    return { items, missing };
+  }, [cards, device]);
 
   if (items.length === 0) {
-    return <p className="py-10 text-center text-muted-foreground">没有匹配的片假名图卡</p>;
+    return (
+      <>
+        <p className="py-10 text-center text-muted-foreground">没有匹配的图卡</p>
+        <UnmatchedCards cards={missing} />
+      </>
+    );
   }
   return (
-    <section aria-label="片假名图卡">
+    <section aria-label="全部图卡">
       <div className="mb-3 flex flex-wrap items-center gap-1.5">
         <p className="mr-auto text-sm text-muted-foreground">{items.length} 张图卡</p>
         <Button
@@ -109,7 +159,10 @@ export function PictureGallery({
           size="touch"
           className="gap-1.5 px-3 text-sm"
           aria-pressed={quiz}
-          onClick={() => setQuiz(!quiz)}
+          onClick={() => {
+            stopSpeaking();
+            setQuiz(!quiz);
+          }}
         >
           {quiz ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
           {quiz ? "显示全部答案" : "看图自测"}
@@ -135,6 +188,7 @@ export function PictureGallery({
           继续看图（还剩 {items.length - limit} 张）
         </Button>
       )}
+      {!quiz && <UnmatchedCards cards={missing} />}
     </section>
   );
 }

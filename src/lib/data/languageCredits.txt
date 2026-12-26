@@ -1,0 +1,48 @@
+英语对照词表与美式宽式音标
+
+日英词条来源为 JMdict（2026-12-21 版），由 James William BREEN 和 The Electronic Dictionary Research and Development Group 享有版权。
+This application uses the JMdict dictionary files. These files are the property of the Electronic Dictionary Research and Development Group and are used in conformance with the Group’s licence.
+
+本应用使用 jmdict-simplified 提供的 JMdict 英语版，筛选、合并片假名词形，节选英文释义，并为部分常见词和容易混淆的词义补充英语对照。改编的词表 loanwords.tsv 和 loanwords-extra.tsv 按 CC BY-SA 4.0 提供。英语是释义对照，不代表词源。词典编者未对本应用作出背书。
+
+JMdict 文档 https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project
+EDRDG 授权说明 https://www.edrdg.org/edrdg/licence.html
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+格式转换 https://github.com/scriptin/jmdict-simplified
+
+美式音标主要根据 CMU Pronouncing Dictionary 的音素和重音标记转换，部分常用词经过人工调整。音标只列一种常用读法。播放使用设备的英语语音，口音和语速可能有所差异。
+CMUdict https://github.com/cmusphinx/cmudict
+
+Copyright (C) 1993-2015 Carnegie Mellon University. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+   The contents of this file are deemed to be source code.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in
+   the documentation and/or other materials provided with the
+   distribution.
+
+This work was supported in part by funding from the Defense Advanced
+Research Projects Agency, the Office of Naval Research and the National
+Science Foundation of the United States of America, and by member
+companies of the Carnegie Mellon Sphinx Speech Consortium. We acknowledge
+the contributions of many volunteers to the expansion and improvement of
+this dictionary.
+
+THIS SOFTWARE IS PROVIDED BY CARNEGIE MELLON UNIVERSITY ``AS IS'' AND
+ANY EXPRESSED OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL CARNEGIE MELLON UNIVERSITY
+NOR ITS EMPLOYEES BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

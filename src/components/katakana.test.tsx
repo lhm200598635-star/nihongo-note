@@ -126,7 +126,7 @@ describe("picture mnemonics", () => {
     render(
       <PictureGallery
         edit={edit}
-        cards={[card, other, { ...other, id: "3", word: "茶", example_zh: "" }]}
+        cards={[card, other, { ...other, id: "3", word: "未登録のテスト語", example_zh: "" }]}
       />,
     );
     expect(screen.getByText("2 张图卡")).toBeInTheDocument();

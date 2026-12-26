@@ -62,7 +62,7 @@ export function MemoryPicture({
           <Scene key={`${id}-${index}`} id={id} lazy={gallery} />
         ))}
       </span>
-      {variant === "answer" && (
+      {variant === "answer" && picture[0] && (
         <span className="mt-1.5 block break-words text-sm leading-snug text-primary">
           {picture[0]}
         </span>

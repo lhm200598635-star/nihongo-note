@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
-import { Image as PictureIcon, Volume2 } from "lucide-react";
+import { Image as PictureIcon, Undo2, Volume2 } from "lucide-react";
 import { MemoryPicture } from "./MemoryPicture";
+import { useEnglish } from "@/lib/useEnglish";
+import { Contrasts, EnglishLine } from "./WordSupport";
+import { meaningPicture } from "@/lib/meaningPictures";
+import { displayMeaning, questionMeaning } from "@/lib/english";
 import type { Card, Picture } from "@/lib/cards";
 import { toast } from "sonner";
 import { SpeakButton } from "@/components/SpeakButton";
@@ -89,7 +93,12 @@ function ListeningPrompt({
 
 export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeCardProps) {
   const reading = card.reading || card.word;
-  const picture = content.picture;
+  const picture = content.picture ?? meaningPicture(card);
+  const english = useEnglish(card, flipped);
+  useEffect(() => {
+    if (flipped) return stopSpeaking;
+    return undefined;
+  }, [card.id, flipped]);
   const frame = "paper flex min-h-[22rem] w-full min-w-0 flex-col rounded-3xl p-6";
 
   if (flipped) {
@@ -102,19 +111,19 @@ export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeC
             : `${frame} gap-4`
         }
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p
               lang="ja"
               className={
                 picture
-                  ? "font-jp break-words text-3xl font-bold min-[365px]:text-4xl"
+                  ? "font-jp text-balance break-words text-[1.75rem] leading-tight font-bold min-[365px]:text-3xl min-[390px]:text-4xl"
                   : "font-jp break-words text-4xl font-bold"
               }
             >
               {card.word}
             </p>
-            {card.reading && (
+            {card.reading && card.reading !== card.word && (
               <p lang="ja" className="mt-1 break-words text-lg text-primary">
                 {card.reading}
               </p>
@@ -125,17 +134,24 @@ export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeC
               <Button
                 variant="ghost"
                 size="touch"
-                className="px-1 text-sm text-primary"
+                className="min-w-11 px-1 text-sm text-primary"
+                aria-label="翻回题面"
                 onClick={onFlip}
               >
-                翻回题面
+                <Undo2 aria-hidden className="min-[365px]:hidden" />
+                <span className="hidden min-[365px]:inline">翻回题面</span>
               </Button>
             )}
             <SpeakButton text={reading} label="朗读单词" />
           </div>
         </div>
         {picture && <MemoryPicture word={card.word} picture={picture} variant="answer" />}
-        {content.meaning && <p className="break-words text-xl font-medium">{content.meaning}</p>}
+        {content.meaning && (
+          <p className="break-words text-xl font-medium">
+            {displayMeaning(content.meaning, english)}
+          </p>
+        )}
+        <EnglishLine entry={english} />
         {content.example && (
           <div className={picture ? "rounded-2xl bg-muted p-3 sm:p-4" : "rounded-2xl bg-muted p-4"}>
             <div className="flex items-start justify-between gap-2">
@@ -160,6 +176,7 @@ export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeC
             )}
           </div>
         )}
+        <Contrasts key={card.id} card={card} expanded />
         {content.note && (
           <div className="min-w-0 break-words text-sm text-muted-foreground">
             <p className="font-medium">
@@ -200,7 +217,9 @@ export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeC
       className={`${frame} cursor-pointer items-center justify-center gap-6 text-center focus-visible:outline-2 focus-visible:outline-primary`}
     >
       {chinese ? (
-        <p className="max-w-full break-words text-3xl font-bold leading-tight">{content.meaning}</p>
+        <p className="max-w-full break-words text-3xl font-bold leading-tight">
+          {questionMeaning(card.word, content.meaning)}
+        </p>
       ) : (
         <p lang="ja" className="font-jp max-w-full break-words text-5xl font-bold leading-tight">
           {card.word}

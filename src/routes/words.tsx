@@ -1,16 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useDevicePictures } from "@/lib/devicePictures";
 import { Images, Plus, Search, Trash2 } from "lucide-react";
 import { PictureGallery } from "@/components/PictureGallery";
 import { PageHeader } from "@/components/AppShell";
-import { SpeakButton } from "@/components/SpeakButton";
+import { WordRow } from "@/components/WordRow";
+import { LanguageCredits } from "@/components/LanguageCredits";
+import { useExtendedDictionary } from "@/lib/useEnglish";
+import { englishFor } from "@/lib/english";
+import { meaningPicture } from "@/lib/meaningPictures";
+import { stopSpeaking } from "@/lib/speech";
 import { CardFormDialog } from "@/components/CardFormDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCardActions, useCards } from "@/lib/useCards";
-import { MASTERED_STAGE } from "@/lib/srs";
 import { splitPicture, type Card } from "@/lib/cards";
 
 export const Route = createFileRoute("/words")({
@@ -42,26 +46,61 @@ function WordsPage() {
     setOpen(true);
   };
 
+  const searchEnglish = /[A-Za-zæðŋθˈˌ\u0250-\u02AF]/u.test(q.normalize("NFKC"));
+  const expandedLexicon = useExtendedDictionary(searchEnglish);
+  useEffect(() => stopSpeaking, [pictures]);
+
   const list = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const s = q.normalize("NFKC").trim().toLowerCase();
     if (!s) return cards;
     return cards.filter((c) => {
       const { text, picture } = splitPicture(c.example_zh);
-      return [c.word, c.reading, c.meaning, c.example, text, (picture ?? device.get(c.word))?.[0] ?? ""].some((f) => f.toLowerCase().includes(s));
+      const hint = picture ?? device.get(c.word) ?? meaningPicture(c);
+      const english = searchEnglish ? englishFor(c, expandedLexicon) : undefined;
+      return [
+        c.word,
+        c.reading,
+        c.meaning,
+        c.example,
+        text,
+        hint?.[0],
+        english?.text,
+        english && `/${english.ipa}/`,
+      ].some((f) => f?.normalize("NFKC").toLowerCase().includes(s));
     });
-  }, [cards, q, device]);
+  }, [cards, q, device, searchEnglish, expandedLexicon]);
 
   return (
     <div>
-      <PageHeader title="词库" sub={`${cards.length} 个单词`} right={
-        <Button size="touch" onClick={() => { setEditing(null); setOpen(true); }}><Plus />添加</Button>
-      } />
+      <PageHeader
+        title="词库"
+        sub={`${cards.length} 个单词`}
+        right={
+          <Button
+            size="touch"
+            onClick={() => {
+              setEditing(null);
+              setOpen(true);
+            }}
+          >
+            <Plus />
+            添加
+          </Button>
+        }
+      />
       <div className="relative mb-4">
         <Search className="absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
-        <Input type="search" placeholder="搜索单词、读音、中文…" value={q} onChange={(e) => {
-          setQ(e.target.value);
-          setLimit(100);
-        }} className="h-12 rounded-xl pl-12 text-base" aria-label="搜索" />
+        <Input
+          type="search"
+          placeholder="搜索日语、中文、英语或音标…"
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setLimit(100);
+          }}
+          className="h-12 rounded-xl pl-12 text-base"
+          aria-label="搜索"
+        />
       </div>
       <div role="group" aria-label="词库视图" className="mb-4 grid grid-cols-2 gap-2">
         <Button
@@ -81,17 +120,24 @@ function WordsPage() {
           onClick={() => setPictures(true)}
         >
           <Images aria-hidden="true" />
-          片假名图卡
+          全部图卡
         </Button>
       </div>
-      {loading ? <p className="text-muted-foreground">加载中…</p> : pictures ? (
+      {loading ? (
+        <p className="text-muted-foreground">加载中…</p>
+      ) : pictures ? (
         <>
           <PictureGallery cards={list} edit={edit} device={device} />
           <div className="my-5 text-center text-xs text-muted-foreground">
             <Button variant="ghost" size="touch" onClick={() => packInput.current?.click()}>
               导入本机配图包
             </Button>
-            <input hidden ref={packInput} type="file" accept=".json,application/json" aria-label="选择配图包"
+            <input
+              hidden
+              ref={packInput}
+              type="file"
+              accept=".json,application/json"
+              aria-label="选择配图包"
               onChange={async (event) => {
                 const file = event.target.files?.[0];
                 event.target.value = "";
@@ -103,7 +149,8 @@ function WordsPage() {
                 } catch {
                   toast.error("无法读取配图包，请检查文件格式和本机存储空间");
                 }
-              }} />
+              }}
+            />
             <p>配图包仅保存在本机浏览器，不修改云端词卡。</p>
           </div>
         </>
@@ -112,27 +159,23 @@ function WordsPage() {
       ) : (
         <ul className="space-y-2">
           {list.slice(0, limit).map((c) => (
-            <li key={c.id} className="paper flex items-center gap-3 rounded-2xl p-3">
-              <button className="min-h-12 min-w-0 flex-1 break-words text-left" onClick={() => edit(c)}>
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <span lang="ja" className="font-jp text-xl font-bold">{c.word}</span>
-                  <span lang="ja" className="text-sm text-primary">{c.reading}</span>
-                  {c.stage >= MASTERED_STAGE && <span className="rounded-full bg-primary-soft px-2 text-xs text-accent-foreground">已掌握</span>}
-                </div>
-                <p className="text-sm text-muted-foreground">{c.meaning}</p>
-              </button>
-              <SpeakButton text={c.reading || c.word} />
-            </li>
+            <WordRow key={c.id} card={c} edit={edit} />
           ))}
           {limit < list.length && (
             <li>
-              <Button variant="soft" size="touch" className="w-full" onClick={() => setLimit(limit + 100)}>
+              <Button
+                variant="soft"
+                size="touch"
+                className="w-full"
+                onClick={() => setLimit(limit + 100)}
+              >
                 加载更多（还剩 {list.length - limit} 个）
               </Button>
             </li>
           )}
         </ul>
       )}
+      <LanguageCredits />
       <CardFormDialog
         open={open}
         onOpenChange={setOpen}
@@ -141,12 +184,24 @@ function WordsPage() {
           if (editing) await update.mutateAsync({ id: editing.id, patch: v });
           else await add.mutateAsync(v);
         }}
-        footer={editing && (
-          <Button type="button" variant="again" size="touch" className="w-full" onClick={async () => {
-            if (!confirm(`确定删除「${editing.word}」吗？`)) return;
-            await remove.mutateAsync(editing.id); setOpen(false);
-          }}><Trash2 />删除</Button>
-        )}
+        footer={
+          editing && (
+            <Button
+              type="button"
+              variant="again"
+              size="touch"
+              className="w-full"
+              onClick={async () => {
+                if (!confirm(`确定删除「${editing.word}」吗？`)) return;
+                await remove.mutateAsync(editing.id);
+                setOpen(false);
+              }}
+            >
+              <Trash2 />
+              删除
+            </Button>
+          )
+        }
       />
     </div>
   );

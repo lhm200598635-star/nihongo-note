@@ -46,7 +46,7 @@ describe("illustrations", () => {
 
   it("ships a distinct local WebP for each original cue and wide scene", () => {
     const dir = resolve("public/mnemonic-v2");
-    const expected = Array.from({ length: 576 }, (_, id) => String(id).padStart(3, "0") + ".webp");
+    const expected = Array.from({ length: 792 }, (_, id) => String(id).padStart(3, "0") + ".webp");
     expect(
       readdirSync(dir)
         .filter((file) => file.endsWith(".webp"))
