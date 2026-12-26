@@ -8,6 +8,8 @@ import { cloudRepo, localRepo } from "@/lib/store";
 import * as speech from "@/lib/speech";
 import { DAILY_NEW_LIMIT, DAILY_REVIEW_LIMIT, dailyPlan, readDailyNewCards } from "@/lib/study";
 import { Route } from "@/routes/index";
+import { Route as WordsRoute } from "@/routes/words";
+import { Route as StatsRoute } from "@/routes/stats";
 
 const cloudFetch = vi.hoisted(() => vi.fn<typeof fetch>());
 
@@ -30,15 +32,26 @@ const ReviewPage = Route.options.component;
 
 function makeCard(word: string, timestamp: string, patch: Partial<Card> = {}): Card {
   return {
-    id: word, word, reading: "", meaning: "", example: "", example_zh: "",
-    stage: 0, due_at: timestamp, correct_count: 0, wrong_count: 0,
-    last_result: null, last_reviewed_at: null, created_at: timestamp, updated_at: timestamp,
+    id: word,
+    word,
+    reading: "",
+    meaning: "",
+    example: "",
+    example_zh: "",
+    stage: 0,
+    due_at: timestamp,
+    correct_count: 0,
+    wrong_count: 0,
+    last_result: null,
+    last_reviewed_at: null,
+    created_at: timestamp,
+    updated_at: timestamp,
     ...patch,
   };
 }
 
-function fixture(initialCards?: Card[]) {
-  if (!ReviewPage) throw new Error("The review route has no component");
+function fixture(initialCards?: Card[], Page = ReviewPage) {
+  if (!Page) throw new Error("The review route has no component");
   const today = new Date();
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
@@ -46,19 +59,33 @@ function fixture(initialCards?: Card[]) {
   tomorrow.setDate(tomorrow.getDate() + 1);
 
   const dueTomorrow = tomorrow.toISOString();
-  localStorage.setItem(storageKey, JSON.stringify(initialCards ?? [
-    makeCard("自習", dueTomorrow, { last_result: "again", last_reviewed_at: today.toISOString() }),
-    makeCard("復習", dueTomorrow, { last_result: "good", last_reviewed_at: today.toISOString() }),
-    makeCard("昨日", dueTomorrow, { last_result: "again", last_reviewed_at: yesterday.toISOString() }),
-    makeCard("未学習", today.toISOString(), {
-      meaning: "还没学过\n【Preply 2026-12-01 原文】まだ勉強していません。",
-      example: "未学習の単語を確認します。",
-    }),
-  ]));
+  localStorage.setItem(
+    storageKey,
+    JSON.stringify(
+      initialCards ?? [
+        makeCard("自習", dueTomorrow, {
+          last_result: "again",
+          last_reviewed_at: today.toISOString(),
+        }),
+        makeCard("復習", dueTomorrow, {
+          last_result: "good",
+          last_reviewed_at: today.toISOString(),
+        }),
+        makeCard("昨日", dueTomorrow, {
+          last_result: "again",
+          last_reviewed_at: yesterday.toISOString(),
+        }),
+        makeCard("未学習", today.toISOString(), {
+          meaning: "还没学过\n【Preply 2026-12-01 原文】まだ勉強していません。",
+          example: "未学習の単語を確認します。",
+        }),
+      ],
+    ),
+  );
 
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ReviewPage />
+      <Page />
     </QueryClientProvider>,
   );
 }
@@ -66,12 +93,56 @@ function fixture(initialCards?: Card[]) {
 describe("daily review results", () => {
   beforeEach(() => localStorage.clear());
 
+  it("renders a 6588-card deck in pages and resets on each query change", async () => {
+    const due = new Date().toISOString();
+    fixture(
+      Array.from({ length: 6588 }, (_, i) => makeCard("語彙" + i, due)),
+      WordsRoute.options.component,
+    );
+    const more = await screen.findByText("加载更多（还有 6538 个）");
+    expect(screen.queryByText("語彙50")).toBeNull();
+    fireEvent.click(more);
+    expect(screen.getByText("語彙99")).toBeVisible();
+    expect(screen.queryByText("語彙100")).toBeNull();
+    const search = screen.getByLabelText("搜索");
+    fireEvent.change(search, { target: { value: "語彙1" } });
+    expect(screen.getByText("加载更多（还有 1061 个）")).toBeVisible();
+    fireEvent.change(search, { target: { value: "" } });
+    expect(screen.getByText("加载更多（还有 6538 个）")).toBeVisible();
+  });
+
+  it("shows no accuracy before grading and caps pending words like the daily plan", async () => {
+    fixture(
+      Array.from({ length: 60 }, (_, i) => makeCard("語" + i, new Date().toISOString())),
+      StatsRoute.options.component,
+    );
+    expect(await screen.findByText("旧词 0 · 新词 20")).toBeVisible();
+    expect(screen.getByText("—")).toBeVisible();
+  });
+
+  it("shows a real zero after a miss and separates review words from new words", async () => {
+    const past = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    fixture(
+      [
+        makeCard("旧", past, { last_result: "again", last_reviewed_at: past, wrong_count: 1 }),
+        makeCard("新", past),
+      ],
+      StatsRoute.options.component,
+    );
+    expect(await screen.findByText("旧词 1 · 新词 1")).toBeVisible();
+    expect(screen.getByText("0%")).toBeVisible();
+  });
+
   it("shows the next card before saving and reloads the full lists only after the round", async () => {
     const now = new Date();
     let finishSave!: () => void;
     let finishRefresh!: () => void;
-    const saveDelay = new Promise<void>((resolve) => { finishSave = resolve; });
-    const refreshDelay = new Promise<void>((resolve) => { finishRefresh = resolve; });
+    const saveDelay = new Promise<void>((resolve) => {
+      finishSave = resolve;
+    });
+    const refreshDelay = new Promise<void>((resolve) => {
+      finishRefresh = resolve;
+    });
     const persist = localRepo.saveReview;
     const readCards = localRepo.list;
     const save = vi.spyOn(localRepo, "saveReview").mockImplementationOnce(async (card, result) => {
@@ -89,12 +160,14 @@ describe("daily review results", () => {
       fireEvent.click(await screen.findByRole("button", { name: "开始今日小轮" }));
       expect(screen.getByText("未学習", { exact: true })).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
-      expect(screen.getByText("没记住 → 3 天后")).toBeInTheDocument();
-      expect(screen.getByText("记住了 → 15 天后")).toBeInTheDocument();
+      expect(screen.getByText("轮末重练一次 · 明天复习")).toBeInTheDocument();
+      expect(screen.getByText("记住了 → 1 天后")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "没记住" }));
 
-      expect(screen.getByText("剩余 1 · 正在保存")).toBeInTheDocument();
-      expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
+      expect(screen.getByText("剩余 2 · 正在保存")).toBeInTheDocument();
+      expect(Number(screen.getByRole("progressbar").getAttribute("aria-valuenow"))).toBeCloseTo(
+        100 / 3,
+      );
       expect(screen.getByText("次のカード", { exact: true })).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
       expect(screen.getByRole("button", { name: "记住了" })).toBeDisabled();
@@ -109,32 +182,34 @@ describe("daily review results", () => {
       });
       fireEvent.click(screen.getByRole("button", { name: "记住了" }));
 
-      await screen.findByText("答对 1 个词 · 作答 2 次");
+      await screen.findByText("剩余 1");
+      expect(screen.getByText("未学習", { exact: true })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
+      expect(screen.getByText("没记住 → 1 天后")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "没记住" }));
+      await screen.findByText("答对 1 个词 · 作答 3 次");
       expect(list).toHaveBeenCalledTimes(2);
       expect(history).toHaveBeenCalledTimes(2);
       const panel = within(screen.getByRole("region", { name: "今日复习结果" }));
       expect(panel.getByText("未学習")).toBeInTheDocument();
       expect(panel.getByRole("button", { name: "没记住 1" })).toBeInTheDocument();
       expect(panel.getByRole("button", { name: "记住 1" })).toBeInTheDocument();
-      expect((await localRepo.listReviewEvents()).map(({ card_id, result }) => [card_id, result]))
-        .toEqual([["未学習", "again"], ["次のカード", "good"]]);
+      expect(
+        (await localRepo.listReviewEvents()).map(({ card_id, result }) => [card_id, result]),
+      ).toEqual([
+        ["未学習", "again"],
+        ["次のカード", "good"],
+        ["未学習", "again"],
+      ]);
 
       const cards = await readCards();
       expect(dailyPlan(cards, new Date(), new Set()).due).toEqual([]);
       const tomorrow = nextTokyoDayStart(new Date());
-      expect(dailyPlan(cards, tomorrow, new Set()).reviews).toEqual([]);
-      const start = tokyoDayStart(new Date()).getTime();
-      const remembered = cards.find((c) => c.id === "次のカード")!;
-      expect(Date.parse(remembered.due_at) - Date.parse(remembered.last_reviewed_at!)).toBe(
-        15 * 86_400_000,
-      );
-      for (const day of [2, 7, 14, 15]) {
-        const plan = dailyPlan(cards, new Date(start + day * 86_400_000), new Set());
-        expect(plan.due.includes(remembered)).toBe(day === 15);
-        expect(plan.round.includes(remembered)).toBe(day === 15);
-      }
-      const afterThreeDays = nextTokyoDayStart(nextTokyoDayStart(tomorrow));
-      expect(dailyPlan(cards, afterThreeDays, new Set()).reviews[0]?.id).toBe("未学習");
+      expect(
+        dailyPlan(cards, tomorrow, new Set())
+          .reviews.map((c) => c.id)
+          .sort(),
+      ).toEqual(["未学習", "次のカード"].sort());
     } finally {
       finishSave();
       finishRefresh();
@@ -163,10 +238,13 @@ describe("daily review results", () => {
     expect(completed.getByText("復習")).toBeInTheDocument();
     expect(completed.queryByText("昨日")).not.toBeInTheDocument();
     const cards = JSON.parse(localStorage.getItem(storageKey) ?? "[]") as Card[];
-    expect(cards.find((card) => card.word === "自習")).toMatchObject({ last_result: "good", correct_count: 1 });
+    expect(cards.find((card) => card.word === "自習")).toMatchObject({
+      last_result: "good",
+      correct_count: 1,
+    });
   });
 
-  it("shows the daily total and a four-day delay for another miss without recycling it", async () => {
+  it("shows the daily total and a single retry slot after another miss", async () => {
     const now = new Date();
     const last = new Date(now.getTime() - 3 * 86_400_000).toISOString();
     fixture([
@@ -177,9 +255,9 @@ describe("daily review results", () => {
     expect(screen.getByText("待练旧词 1 个 · 新词 19 个")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "开始今日小轮" }));
     fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
-    expect(screen.getByText("没记住 → 4 天后")).toBeInTheDocument();
+    expect(screen.getByText("轮末重练一次 · 明天复习")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "没记住" }));
-    await screen.findByText("剩余 19");
+    await screen.findByText("剩余 20");
     fireEvent.click(screen.getByRole("button", { name: "结束" }));
     expect(await screen.findByText("已练 1 / 20 个")).toBeInTheDocument();
     expect(screen.getByText("待练旧词 0 个 · 新词 19 个")).toBeInTheDocument();
@@ -195,15 +273,23 @@ describe("daily review results", () => {
     const cutoff = tokyoDayStart(now).getTime();
     fixture([
       makeCard("試験", now.toISOString(), {
-        last_result: "good", last_reviewed_at: new Date(cutoff - 1000).toISOString(),
+        last_result: "good",
+        last_reviewed_at: new Date(cutoff - 1000).toISOString(),
       }),
       makeCard("昨日", now.toISOString(), {
-        last_result: "again", last_reviewed_at: new Date(cutoff - 2000).toISOString(),
+        last_result: "again",
+        last_reviewed_at: new Date(cutoff - 2000).toISOString(),
       }),
-      makeCard("今日", now.toISOString(), { last_result: "good", last_reviewed_at: now.toISOString() }),
+      makeCard("今日", now.toISOString(), {
+        last_result: "good",
+        last_reviewed_at: now.toISOString(),
+      }),
     ]);
     const history = within(await screen.findByRole("region", { name: "历史学习记录" }));
-    expect(history.getByRole("button", { name: "已复习 2" })).toHaveAttribute("aria-pressed", "true");
+    expect(history.getByRole("button", { name: "已复习 2" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(history.queryByText("今日", { exact: true })).not.toBeInTheDocument();
 
     fireEvent.click(await history.findByRole("button", { name: "重新测试这组（2 个）" }));
@@ -226,14 +312,19 @@ describe("daily review results", () => {
     expect(completed.queryByText("試験")).not.toBeInTheDocument();
     const events = await localRepo.listReviewEvents();
     expect(events.map(({ card_id, result }) => [card_id, result])).toEqual([
-      ["試験", "good"], ["試験", "again"], ["昨日", "again"], ["昨日", "good"],
+      ["試験", "good"],
+      ["試験", "again"],
+      ["昨日", "again"],
+      ["昨日", "good"],
     ]);
   });
 
   it("shows an empty historical state without counting never-studied words", async () => {
     fixture([makeCard("未学習", new Date().toISOString())]);
     const history = within(await screen.findByRole("region", { name: "历史学习记录" }));
-    expect(await history.findByText("暂无可确认的历史复习记录，从未学习的单词不计入。")).toBeInTheDocument();
+    expect(
+      await history.findByText("暂无可确认的历史复习记录，从未学习的单词不计入。"),
+    ).toBeInTheDocument();
     expect(history.getByRole("button", { name: "已复习 0" })).toBeInTheDocument();
     expect(history.getByRole("button", { name: "没记住 0" })).toBeInTheDocument();
     expect(history.getByRole("button", { name: "记住 0" })).toBeInTheDocument();
@@ -257,9 +348,14 @@ describe("daily review results", () => {
         expect(screen.getByRole("button", { name: "记住了" })).toBeEnabled();
       });
       expect(screen.getByText("剩余 2")).toBeInTheDocument();
-      expect(within(screen.getByRole("region", { name: "词卡答案" })).getByText("自習")).toBeInTheDocument();
+      expect(
+        within(screen.getByRole("region", { name: "词卡答案" })).getByText("自習"),
+      ).toBeInTheDocument();
       const cards = JSON.parse(localStorage.getItem(storageKey) ?? "[]") as Card[];
-      expect(cards.find((card) => card.word === "自習")).toMatchObject({ last_result: "again", correct_count: 0 });
+      expect(cards.find((card) => card.word === "自習")).toMatchObject({
+        last_result: "again",
+        correct_count: 0,
+      });
     } finally {
       save.mockRestore();
     }
@@ -286,10 +382,12 @@ describe("daily review results", () => {
   it("shows written Japanese and uses the optional kana for example playback", async () => {
     const example = "朝は音楽を聞きます。";
     const reading = "あさはおんがくをききます。";
-    fixture([makeCard("音楽", new Date().toISOString(), {
-      example: `${example}\n【假名】${reading}`,
-      example_zh: "早上我会听音乐。",
-    })]);
+    fixture([
+      makeCard("音楽", new Date().toISOString(), {
+        example: `${example}\n【假名】${reading}`,
+        example_zh: "早上我会听音乐。",
+      }),
+    ]);
     const speak = vi.spyOn(speech, "speakJa").mockReturnValue(true);
     try {
       fireEvent.click(await screen.findByRole("button", { name: "开始今日小轮" }));
@@ -386,7 +484,7 @@ describe("daily round size", () => {
 
   it("does not pull missed words or future reviews forward to meet the minimum", () => {
     const yesterday = "2026-12-21T03:00:00Z";
-    const pending = makeCard("miss", yesterday, {
+    const pending = makeCard("miss", "2026-12-22T15:00:00Z", {
       last_result: "again",
       last_reviewed_at: yesterday,
     });
@@ -410,7 +508,9 @@ describe("daily round size", () => {
     const later = fresh.slice(20);
     expect(dailyPlan([...done.slice(0, 7), ...later], now, new Set()).round).toHaveLength(13);
     expect(dailyPlan([...done, ...later], now, new Set()).round).toHaveLength(0);
-    expect(dailyPlan([...done, ...later], nextTokyoDayStart(now), new Set()).round).toEqual(later);
+    const tomorrow = dailyPlan([...done, ...later], nextTokyoDayStart(now), new Set());
+    expect(tomorrow.reviews).toEqual(done);
+    expect(tomorrow.newCards).toEqual(later.slice(0, DAILY_NEW_LIMIT));
   });
 
   it("keeps introducing words over two weeks even if every answer is a miss", () => {
@@ -427,7 +527,7 @@ describe("daily round size", () => {
       for (const card of plan.round) {
         if (card.last_reviewed_at) {
           const elapsed = (date.getTime() - Date.parse(card.last_reviewed_at)) / 86_400_000;
-          expect(elapsed).toBeGreaterThanOrEqual(card.wrong_count === 1 ? 3 : 4);
+          expect(elapsed).toBeGreaterThanOrEqual(1);
         }
         deck.set(card.id, review(card, "again", date));
       }
@@ -440,9 +540,20 @@ describe("daily round size", () => {
 it("preserves both cloud review results when a second device submits a stale copy", async () => {
   const timestamp = "2026-02-08T00:00:00.000Z";
   const original: Card = {
-    id: "card-1", word: "復習", reading: "ふくしゅう", meaning: "复习", example: "", example_zh: "",
-    stage: 0, due_at: timestamp, correct_count: 0, wrong_count: 0,
-    last_result: null, last_reviewed_at: null, created_at: timestamp, updated_at: timestamp,
+    id: "card-1",
+    word: "復習",
+    reading: "ふくしゅう",
+    meaning: "复习",
+    example: "",
+    example_zh: "",
+    stage: 0,
+    due_at: timestamp,
+    correct_count: 0,
+    wrong_count: 0,
+    last_result: null,
+    last_reviewed_at: null,
+    created_at: timestamp,
+    updated_at: timestamp,
   };
   let stored = original;
   cloudFetch.mockImplementation(async (input, init) => {
@@ -455,7 +566,7 @@ it("preserves both cloud review results when a second device submits a stale cop
       if (searchParams.get("updated_at") !== `eq.${stored.updated_at}`) return Response.json([]);
       stored = {
         ...stored,
-        ...JSON.parse(String(init.body)) as Partial<Card>,
+        ...(JSON.parse(String(init.body)) as Partial<Card>),
         updated_at: new Date(Date.parse(stored.updated_at) + 1000).toISOString(),
       };
     } else {
@@ -470,12 +581,22 @@ it("preserves both cloud review results when a second device submits a stale cop
     const first = await phone.saveReview(original, "good");
     const second = await computer.saveReview(original, "again");
 
-    expect(first).toMatchObject({ correct_count: 1, wrong_count: 0, stage: 1, last_result: "good" });
-    expect(Date.parse(first.due_at) - Date.parse(first.last_reviewed_at!)).toBe(15 * 86_400_000);
-    expect(second).toMatchObject({ correct_count: 1, wrong_count: 1, stage: 0, last_result: "again" });
-    expect(Date.parse(second.due_at) - Date.parse(second.last_reviewed_at!)).toBe(3 * 86_400_000);
+    expect(first).toMatchObject({
+      correct_count: 1,
+      wrong_count: 0,
+      stage: 1,
+      last_result: "good",
+    });
+    expect(Date.parse(first.due_at) - Date.parse(first.last_reviewed_at!)).toBe(86_400_000);
+    expect(second).toMatchObject({
+      correct_count: 1,
+      wrong_count: 1,
+      stage: 0,
+      last_result: "again",
+    });
+    expect(Date.parse(second.due_at) - Date.parse(second.last_reviewed_at!)).toBe(86_400_000);
     const repeat = await phone.saveReview(first, "again");
-    expect(Date.parse(repeat.due_at) - Date.parse(repeat.last_reviewed_at!)).toBe(4 * 86_400_000);
+    expect(Date.parse(repeat.due_at) - Date.parse(repeat.last_reviewed_at!)).toBe(86_400_000);
     expect(second.updated_at).not.toBe(first.updated_at);
   } finally {
     cloudFetch.mockReset();
@@ -489,9 +610,18 @@ it("keeps cloud history reads isolated by account", async () => {
     expect(url.pathname).toBe("/rest/v1/vocab_review_events");
     const user = url.searchParams.get("user_id");
     requestedUsers.push(user ?? "");
-    return Response.json(user === "eq.user-a" ? [{
-      id: "event-a", card_id: "card-a", result: "good", reviewed_at: "2026-02-08T00:00:00.000Z",
-    }] : []);
+    return Response.json(
+      user === "eq.user-a"
+        ? [
+            {
+              id: "event-a",
+              card_id: "card-a",
+              result: "good",
+              reviewed_at: "2026-02-08T00:00:00.000Z",
+            },
+          ]
+        : [],
+    );
   });
 
   try {

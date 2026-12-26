@@ -53,6 +53,25 @@ afterEach(() => {
 });
 
 describe("answers, comparisons and voice selection", () => {
+  it("preloads the answer image without rendering it on the listening prompt", () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "Image",
+      class {
+        set src(url: string) {
+          urls.push(url);
+        }
+      },
+    );
+    const { container, rerender } = render(
+      <PracticeCard {...props} mode="listening" flipped={false} />,
+    );
+    expect(container.querySelector("img")).toBeNull();
+    rerender(<PracticeCard {...props} mode="listening" flipped />);
+    const img = container.querySelector("img")!;
+    expect(urls).toContain(img.getAttribute("src"));
+    expect(img.alt).toContain(card.word);
+  });
   it.each(["japanese", "chinese", "listening"] as const)(
     "does not reveal the English answer or comparisons in %s",
     (mode) => {
@@ -75,11 +94,12 @@ describe("answers, comparisons and voice selection", () => {
     const { rerender } = render(<PracticeCard {...props} mode="listening" flipped={false} />);
     fireEvent.click(screen.getByRole("button", { name: "播放日语" }));
     expect(speak.mock.calls[0]?.[0]).toMatchObject({
-      text: "リハーサル。本番前にリハーサルをする。",
+      text: "リハーサル。ほんばんまえにリハーサルをする。",
       lang: "ja-JP",
       voice: { name: "Kyoko" },
     });
     rerender(<PracticeCard {...props} mode="listening" flipped />);
+    expect(screen.getByText("ほんばんまえにリハーサルをする。")).toBeVisible();
     expect(screen.getByText("彩排", { exact: true })).toBeVisible();
     expect(screen.getByText("/rɪˈhɝsəl/")).toBeVisible();
     const en = screen.getByRole("button", { name: "播放英语：rehearsal" });
@@ -161,6 +181,11 @@ describe("answers, comparisons and voice selection", () => {
     expect(speak).toHaveBeenCalledOnce();
     expect(edit).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("彩排"));
+    expect(edit).not.toHaveBeenCalled();
+    expect(screen.getByText("本番前にリハーサルをする。")).toBeInTheDocument();
+    expect(screen.getByText("ほんばんまえにリハーサルをする。")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /朗读例句/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "编辑" }));
     expect(edit).toHaveBeenCalledWith(original);
     expect(card).toEqual(original);
   });

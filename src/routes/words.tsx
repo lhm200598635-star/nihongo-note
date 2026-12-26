@@ -31,6 +31,8 @@ export const Route = createFileRoute("/words")({
   component: WordsPage,
 });
 
+const PAGE_SIZE = 50;
+
 function WordsPage() {
   const { cards, loading, scope } = useCards();
   const { pictures: device, loadPack } = useDevicePictures(scope);
@@ -40,7 +42,7 @@ function WordsPage() {
   const [editing, setEditing] = useState<Card | null>(null);
   const [open, setOpen] = useState(false);
   const [pictures, setPictures] = useState(false);
-  const [limit, setLimit] = useState(100);
+  const [limit, setLimit] = useState(PAGE_SIZE);
   const edit = (card: Card) => {
     setEditing(card);
     setOpen(true);
@@ -96,7 +98,7 @@ function WordsPage() {
           value={q}
           onChange={(e) => {
             setQ(e.target.value);
-            setLimit(100);
+            setLimit(PAGE_SIZE);
           }}
           className="h-12 rounded-xl pl-12 text-base"
           aria-label="搜索"
@@ -167,9 +169,9 @@ function WordsPage() {
                 variant="soft"
                 size="touch"
                 className="w-full"
-                onClick={() => setLimit(limit + 100)}
+                onClick={() => setLimit(limit + PAGE_SIZE)}
               >
-                加载更多（还剩 {list.length - limit} 个）
+                加载更多（还有 {list.length - limit} 个）
               </Button>
             </li>
           )}

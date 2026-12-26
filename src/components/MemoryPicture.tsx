@@ -5,7 +5,7 @@ import { pictureScenes, pictureSrc } from "@/lib/pictureScenes";
 
 type Variant = "hint" | "answer" | "gallery" | "large";
 
-function Scene({ id, lazy }: { id: number; lazy: boolean }) {
+function Scene({ id, alt, lazy }: { id: number; alt: string; lazy: boolean }) {
   const [failed, setFailed] = useState(false);
   return (
     <span
@@ -17,7 +17,8 @@ function Scene({ id, lazy }: { id: number; lazy: boolean }) {
         </span>
       ) : (
         <img
-          alt=""
+          alt={alt}
+          aria-hidden="true"
           draggable={false}
           loading={lazy ? "lazy" : "eager"}
           decoding="async"
@@ -44,22 +45,30 @@ export function MemoryPicture({
   word,
   picture,
   variant,
+  concealed = false,
 }: {
   word: string;
   picture: Picture;
   variant: Variant;
+  concealed?: boolean;
 }) {
   const ids = pictureScenes(word, picture);
+  const description = concealed ? "猜词用的场景助记图" : `${word} 助记图`;
   const gallery = variant === "gallery" || variant === "large";
   return (
     <span className="mx-auto block w-full min-w-0 text-center">
       <span
         role="img"
-        aria-label={variant === "answer" ? "联想图" : "图片提示"}
+        aria-label={description}
         className={`grid w-full items-center gap-0.5 overflow-hidden rounded-xl bg-card ${panels(ids.length, variant === "gallery")}`}
       >
         {ids.map((id, index) => (
-          <Scene key={`${id}-${index}`} id={id} lazy={gallery} />
+          <Scene
+            key={`${id}-${index}`}
+            id={id}
+            alt={ids.length > 1 ? `${description}（第 ${index + 1} 幅）` : description}
+            lazy={gallery}
+          />
         ))}
       </span>
       {variant === "answer" && picture[0] && (

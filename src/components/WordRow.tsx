@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { Button } from "./ui/button";
 import type { Card, Picture } from "@/lib/cards";
 import { displayMeaning } from "@/lib/english";
 import { studyContent } from "@/lib/study";
@@ -16,6 +19,8 @@ export function WordRow({
   edit: (card: Card) => void;
   device?: ReadonlyMap<string, Picture>;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const content = studyContent(card);
   const english = useEnglish(card);
   return (
     <li className="paper flex min-w-0 flex-col gap-1.5 rounded-2xl p-3">
@@ -24,7 +29,8 @@ export function WordRow({
         <button
           type="button"
           className="min-h-12 min-w-0 flex-1 break-words text-left"
-          onClick={() => edit(card)}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((open) => !open)}
         >
           <span className="flex flex-wrap items-baseline gap-x-2">
             <span lang="ja" className="font-jp min-w-0 text-xl font-bold">
@@ -35,6 +41,10 @@ export function WordRow({
                 {card.reading}
               </span>
             )}
+            <ChevronDown
+              aria-hidden
+              className={`ml-auto size-4 text-muted-foreground ${expanded ? "rotate-180" : ""}`}
+            />
             {card.stage >= MASTERED_STAGE && (
               <span className="rounded-full bg-primary-soft px-2 text-xs text-accent-foreground">
                 已掌握
@@ -42,13 +52,46 @@ export function WordRow({
             )}
           </span>
           <span className="block text-sm text-muted-foreground">
-            {displayMeaning(studyContent(card).meaning, english)}
+            {displayMeaning(content.meaning, english)}
           </span>
         </button>
         <SpeakButton text={card.reading || card.word} />
       </div>
       <EnglishLine entry={english} />
-      <Contrasts card={card} />
+      {expanded && (
+        <div className="space-y-3 break-words border-t pt-3">
+          {content.example && (
+            <div className="flex items-start gap-2 rounded-xl bg-muted p-3">
+              <div className="min-w-0 flex-1 space-y-1">
+                <p lang="ja" className="font-jp text-lg">
+                  {content.example}
+                </p>
+                {content.exampleReading && (
+                  <p lang="ja" className="font-jp text-primary">
+                    {content.exampleReading}
+                  </p>
+                )}
+                {content.exampleZh && <p className="text-sm">{content.exampleZh}</p>}
+              </div>
+              <SpeakButton
+                text={content.exampleReading || content.example}
+                label="朗读例句"
+                size="icon"
+              />
+            </div>
+          )}
+          <Contrasts card={card} expanded />
+          <Button
+            type="button"
+            variant="soft"
+            size="touch"
+            className="w-full"
+            onClick={() => edit(card)}
+          >
+            编辑
+          </Button>
+        </div>
+      )}
     </li>
   );
 }
