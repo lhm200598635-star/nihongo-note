@@ -8,6 +8,8 @@ import { useEnglish } from "@/lib/useEnglish";
 import { Contrasts, EnglishLine } from "@/components/WordSupport";
 import { displayMeaning } from "@/lib/english";
 import { useCardActions, useCards } from "@/lib/useCards";
+import { useDevicePictures } from "@/lib/devicePictures";
+import { PictureThumbnail } from "@/components/PictureThumbnail";
 
 export const Route = createFileRoute("/mistakes")({
   head: () => ({
@@ -34,7 +36,8 @@ function MistakeMeaning({ card }: { card: Card }) {
 }
 
 function MistakesPage() {
-  const { cards, loading } = useCards();
+  const { cards, loading, scope } = useCards();
+  const { pictures } = useDevicePictures(scope);
   const { update } = useCardActions();
   const list = useMemo(
     () =>
@@ -46,7 +49,7 @@ function MistakesPage() {
   );
   return (
     <div>
-      <PageHeader title="错题本" sub="复习时点过「忘记了」的单词" />
+      <PageHeader title="错题本" sub="复习时点过「没记住」的单词" />
       {loading ? (
         <p className="text-muted-foreground">加载中…</p>
       ) : list.length === 0 ? (
@@ -86,6 +89,7 @@ function MistakesPage() {
                     错 {c.wrong_count} 次
                   </span>
                   <SpeakButton text={c.reading || c.word} />
+                  <PictureThumbnail card={c} device={pictures} />
                 </div>
               </div>
               <div className="mt-2">
