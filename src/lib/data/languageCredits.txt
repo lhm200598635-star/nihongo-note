@@ -1,9 +1,11 @@
-英语对照词表与美式宽式音标
+词典、配图词形与美式宽式音标
 
 日英词条来源为 JMdict（2026-12-21 版），由 James William BREEN 和 The Electronic Dictionary Research and Development Group 享有版权。
 This application uses the JMdict dictionary files. These files are the property of the Electronic Dictionary Research and Development Group and are used in conformance with the Group’s licence.
 
 本应用使用 jmdict-simplified 提供的 JMdict 英语版，筛选、合并片假名词形，节选英文释义，并为部分常见词和容易混淆的词义补充英语对照。改编的词表 loanwords.tsv 和 loanwords-extra.tsv 按 CC BY-SA 4.0 提供。英语是释义对照，不代表词源。词典编者未对本应用作出背书。
+
+本地配图词形表 picture-forms.tsv 由同一版 JMdict 的日语写法、读音和词类筛选整理，并补入常用短语，按 CC BY-SA 4.0 提供。用途是根据词形查找插画。该表不含学习记录。
 
 JMdict 文档 https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project
 EDRDG 授权说明 https://www.edrdg.org/edrdg/licence.html
