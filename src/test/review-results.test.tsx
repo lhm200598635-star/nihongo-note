@@ -1,3 +1,4 @@
+import { Route as MistakesRoute } from "@/routes/mistakes";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -93,6 +94,79 @@ function fixture(initialCards?: Card[], Page = ReviewPage) {
 describe("daily review results", () => {
   beforeEach(() => localStorage.clear());
 
+  it("paginates mistakes and separates the source from the meaning", async () => {
+    const now = new Date().toISOString();
+    fixture(
+      Array.from({ length: 101 }, (_, i) =>
+        makeCard("錯" + i, now, {
+          wrong_count: 101 - i,
+          meaning: i === 0 ? "中文释义\n【Preply 课堂原文】日本語の文" : "",
+        }),
+      ),
+      MistakesRoute.options.component,
+    );
+    expect(await screen.findByText(/共 101 个错题/)).toBeVisible();
+    expect(screen.getByText("中文释义")).toBeVisible();
+    expect(screen.getByText("日本語の文")).toBeVisible();
+    expect(screen.queryByText("錯50")).toBeNull();
+    fireEvent.click(screen.getByText("加载更多（还有 51 个）"));
+    expect(screen.getByText("錯99")).toBeVisible();
+    fireEvent.click(screen.getByText("加载更多（还有 1 个）"));
+    expect(screen.getByText("錯100")).toBeVisible();
+    expect(screen.queryByText(/加载更多/)).toBeNull();
+  });
+
+  it("distinguishes completed extra practice from the rest of the deck", async () => {
+    const now = new Date().toISOString();
+    fixture(
+      Array.from({ length: 6486 }, (_, i) =>
+        makeCard(
+          "語" + i,
+          now,
+          i < 285 ? { last_reviewed_at: now, last_result: "good", correct_count: 1 } : {},
+        ),
+      ),
+    );
+    expect(await screen.findByText("已练 285 / 285 个")).toBeVisible();
+    expect(screen.getByText("今日计划剩余 0 个 · 词库待学总数 6201 个")).toBeVisible();
+  });
+
+  it("hides duplicate context and toggles the example reading without grading", async () => {
+    fixture([
+      makeCard("弾圧", new Date().toISOString(), {
+        reading: "だんあつ",
+        meaning: "镇压\n【Preply 课堂原文】弾圧（だんあつ）",
+        example: "弾圧に抗議した。\n【假名】だんあつにこうぎした。",
+        stage: 4,
+      }),
+    ]);
+    fireEvent.click(await screen.findByText("开始今日小轮"));
+    fireEvent.click(screen.getByText("显示答案"));
+    expect(screen.getByText("记住了 → 20 天后")).toBeVisible();
+    expect(screen.queryByText("弾圧（だんあつ）")).toBeNull();
+    fireEvent.click(screen.getByText("隐藏注音"));
+    expect(screen.queryByText("だんあつにこうぎした。")).toBeNull();
+    fireEvent.click(screen.getByText("显示注音"));
+    expect(screen.getByText("だんあつにこうぎした。")).toBeVisible();
+  });
+
+  it("can hide and restore readings in the read-only word details", async () => {
+    fixture(
+      [
+        makeCard("駅前", new Date().toISOString(), {
+          example: "駅前で会う。\n【假名】えきまえであう。",
+        }),
+      ],
+      WordsRoute.options.component,
+    );
+    fireEvent.click(await screen.findByText("駅前"));
+    fireEvent.click(screen.getByText("隐藏注音"));
+    expect(screen.queryByText("えきまえであう。")).toBeNull();
+    fireEvent.click(screen.getByText("显示注音"));
+    expect(screen.getByText("えきまえであう。")).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("renders a 6588-card deck in pages and resets on each query change", async () => {
     const due = new Date().toISOString();
     fixture(
@@ -117,6 +191,9 @@ describe("daily review results", () => {
       StatsRoute.options.component,
     );
     expect(await screen.findByText("旧词 0 · 新词 50")).toBeVisible();
+    expect(screen.getByText("按当前词卡累计作答次数计算")).toBeVisible();
+    expect(screen.getByText("词库待学总数").parentElement).toHaveTextContent("60");
+    expect(screen.getByText("今日计划剩余").parentElement).toHaveTextContent("50");
     expect(screen.getByText("—")).toBeVisible();
   });
 
@@ -161,7 +238,7 @@ describe("daily review results", () => {
       expect(screen.getByText("未学習", { exact: true })).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
       expect(screen.getByText("轮末重练一次 · 明天复习")).toBeInTheDocument();
-      expect(screen.getByText("记住了 → 30 天后")).toBeInTheDocument();
+      expect(screen.getByText("记住了 → 3 天后")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "没记住" }));
 
       expect(screen.getByText("剩余 2 · 正在保存")).toBeInTheDocument();
@@ -299,13 +376,9 @@ describe("daily review results", () => {
     await screen.findByText("答对 1 个词 · 作答 2 次");
 
     const completed = within(screen.getByRole("region", { name: "历史学习记录" }));
-    expect(completed.getByRole("button", { name: "已复习 2" })).toBeInTheDocument();
-    fireEvent.click(completed.getByRole("button", { name: "没记住 1" }));
-    expect(completed.getByText("試験")).toBeInTheDocument();
-    expect(completed.queryByText("昨日")).not.toBeInTheDocument();
-    fireEvent.click(completed.getByRole("button", { name: "记住 1" }));
-    expect(completed.getByText("昨日")).toBeInTheDocument();
+    expect(completed.getByRole("button", { name: "已复习 0" })).toBeInTheDocument();
     expect(completed.queryByText("試験")).not.toBeInTheDocument();
+    expect(completed.queryByText("昨日")).not.toBeInTheDocument();
     const events = await localRepo.listReviewEvents();
     expect(events.map(({ card_id, result }) => [card_id, result])).toEqual([
       ["試験", "good"],
@@ -590,7 +663,7 @@ it("preserves both cloud review results when a second device submits a stale cop
       stage: 1,
       last_result: "good",
     });
-    expect(Date.parse(first.due_at) - Date.parse(first.last_reviewed_at!)).toBe(30 * 86_400_000);
+    expect(Date.parse(first.due_at) - Date.parse(first.last_reviewed_at!)).toBe(3 * 86_400_000);
     expect(second).toMatchObject({
       correct_count: 1,
       wrong_count: 1,

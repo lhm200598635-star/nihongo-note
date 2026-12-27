@@ -1,3 +1,4 @@
+import { ExampleReading } from "./ExampleReading";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button } from "./ui/button";
@@ -67,9 +68,7 @@ export function WordRow({
                   {content.example}
                 </p>
                 {content.exampleReading && (
-                  <p lang="ja" className="font-jp text-primary">
-                    {content.exampleReading}
-                  </p>
+                  <ExampleReading reading={content.exampleReading} />
                 )}
                 {content.exampleZh && <p className="text-sm">{content.exampleZh}</p>}
               </div>

@@ -15,7 +15,7 @@ import { CardFormDialog } from "@/components/CardFormDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCardActions, useCards } from "@/lib/useCards";
-import { splitPicture, type Card } from "@/lib/cards";
+import { CARD_PAGE_SIZE as PAGE_SIZE, splitPicture, type Card } from "@/lib/cards";
 
 export const Route = createFileRoute("/words")({
   head: () => ({
@@ -31,7 +31,7 @@ export const Route = createFileRoute("/words")({
   component: WordsPage,
 });
 
-const PAGE_SIZE = 50;
+
 
 function WordsPage() {
   const { cards, loading, scope } = useCards();

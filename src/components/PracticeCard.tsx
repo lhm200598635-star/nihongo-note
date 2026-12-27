@@ -1,3 +1,4 @@
+import { ExampleReading } from "./ExampleReading";
 import { useEffect, useState } from "react";
 import { Image as PictureIcon, Undo2, Volume2 } from "lucide-react";
 import { pictureScenes, pictureSrc } from "@/lib/pictureScenes";
@@ -113,6 +114,7 @@ export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeC
     return (
       <section
         aria-label="词卡答案"
+        style={{ boxShadow: "none" }}
         className={
           picture
             ? "paper flex min-h-[22rem] w-full min-w-0 flex-col gap-2.5 rounded-3xl p-4 sm:gap-3 sm:p-5"
@@ -168,9 +170,7 @@ export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeC
                   {content.example}
                 </p>
                 {content.exampleReading && (
-                  <p lang="ja" className="font-jp mt-1 text-base text-muted-foreground">
-                    {content.exampleReading}
-                  </p>
+                  <ExampleReading reading={content.exampleReading} />
                 )}
               </div>
               <SpeakButton

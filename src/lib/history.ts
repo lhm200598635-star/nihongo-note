@@ -56,12 +56,11 @@ export function historicalReviewGroups(
 ): ReviewGroups {
   const cutoff = tokyoDayStart(now).getTime();
   const byId = new Map(cards.map((card) => [card.id, card]));
-  const historicalIds = new Set<string>();
+
   const latest = new Map<string, { card: Card; result: ReviewResult; reviewedAt: number }>();
 
   const record = (card: Card, result: ReviewResult, reviewedAt: number | null) => {
     if (reviewedAt === null || reviewedAt >= cutoff + DAY) return;
-    if (reviewedAt < cutoff) historicalIds.add(card.id);
     const current = latest.get(card.id);
     if (!current || reviewedAt >= current.reviewedAt) {
       latest.set(card.id, { card, result, reviewedAt });
@@ -77,5 +76,10 @@ export function historicalReviewGroups(
     if (card) record(card, event.result, timestamp(event.reviewed_at));
   }
 
-  return groupsFrom([...latest.values()].filter(({ card }) => historicalIds.has(card.id)));
+  // A card and its event log may refresh at different times. Either can prove a review today.
+  return groupsFrom(
+    [...latest.values()].filter(
+      ({ card, reviewedAt }) => reviewedAt < cutoff && (timestamp(card.last_reviewed_at) ?? 0) < cutoff,
+    ),
+  );
 }

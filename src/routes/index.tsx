@@ -38,7 +38,7 @@ export const Route = createFileRoute("/")({
       { title: "今日复习 · 我的日语词库" },
       {
         name: "description",
-        content: `记住后 ${INTERVALS[0]} 天再复习，翻卡查看读音、意思和例句。`,
+        content: `连续记住后依次间隔 ${INTERVALS.join(" / ")} 天，翻卡查看读音、意思和例句。`,
       },
       { property: "og:title", content: "今日复习 · 我的日语词库" },
       { property: "og:description", content: "按间隔复习日语单词的闪卡。" },
@@ -96,7 +96,7 @@ function ReviewResults({ groups, onRetry }: { groups: ReviewGroups; onRetry: () 
               : "这组暂时没有词。"}
         </p>
       ) : (
-        <ul className="mt-4 max-h-64 divide-y overflow-y-auto">
+        <ul className="mt-4 max-h-64 divide-y overflow-y-auto pr-3 [scrollbar-gutter:stable]">
           {list.map((card) => (
             <li key={card.id} className="flex items-baseline justify-between gap-3 py-2.5">
               <div className="min-w-0 break-words">
@@ -146,7 +146,7 @@ function HistoryResults({
   return (
     <section aria-label="历史学习记录" className="paper mt-4 rounded-3xl p-4 sm:p-6">
       <h2 className="text-lg font-semibold">历史学习记录</h2>
-      <p className="mt-2 text-sm text-muted-foreground">今日之前学过的词，按最近一次作答分组。</p>
+      <p className="mt-2 text-sm text-muted-foreground">最近一次复习在今天之前的词，按最后一次作答分组。</p>
       <div role="group" aria-label="历史结果筛选" className="mt-3 grid grid-cols-3 gap-2">
         {resultFilters.map(({ id, label }) => (
           <Button
@@ -357,10 +357,13 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
             </span>
           </div>
           <p className="mt-2 text-base font-medium">
+            今日计划剩余 {plan.round.length} 个 · 词库待学总数 {plan.due.length} 个
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
             待练旧词 {plan.reviews.length} 个 · 新词 {plan.newCards.length} 个
           </p>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            每天练 {DAILY_TARGET} 个，已练的词计入当天进度。记住后 {INTERVALS[0]} 天再复习。没记住会在轮末重练一次，明天再复习。
+            每天计划练 {DAILY_TARGET} 个不同的词。超额加练会同步增加已练数和进度分母，同一词当天只计一次。连续记住后依次间隔 {INTERVALS.join(" / ")} 天，掌握后保持 {INTERVALS[INTERVALS.length - 1]} 天。没记住会在轮末重练一次，明天再复习。
           </p>
           {todayTotal < DAILY_TARGET && (
             <p className="mt-1 text-sm text-muted-foreground">
@@ -563,7 +566,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
       />
 
       {flipped ? (
-        <div className="review-actions z-10 mt-1 grid grid-cols-2 gap-x-3 gap-y-1.5 bg-background py-3">
+        <div className="review-actions z-10 grid grid-cols-2 gap-x-3 gap-y-1.5 bg-background py-3">
           <Button
             variant="again"
             size="xl"

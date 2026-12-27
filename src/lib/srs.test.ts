@@ -21,13 +21,13 @@ describe("spaced repetition by Tokyo calendar day", () => {
       c = review(c, "good", now);
       got.push(days(c, now));
     }
-    expect(got).toEqual([30, 30, 30, 30, 30, 30]);
+    expect(got).toEqual([3, 5, 7, 9, 20, 60]);
     expect(c.stage).toBe(MASTERED_STAGE);
   });
-  it("keeps 30-day interval after mastery", () => {
+  it("keeps 60-day interval after mastery", () => {
     let c = { ...fresh, stage: 6 };
     c = review(c, "good", now);
-    expect(days(c, now)).toBe(30);
+    expect(days(c, now)).toBe(60);
   });
   it("resets after every miss and starts again at one day", () => {
     let card = { ...fresh, stage: 6 };
@@ -38,15 +38,15 @@ describe("spaced repetition by Tokyo calendar day", () => {
       expect(days(card, at)).toBe(1);
     }
     const recovered = review(card, "good", now);
-    expect(days(recovered, now)).toBe(30);
-    expect(days(review(recovered, "good", now), now)).toBe(30);
+    expect(days(recovered, now)).toBe(3);
+    expect(days(review(recovered, "good", now), now)).toBe(5);
   });
   it.each(["again", "good"] as const)("opens %s at Tokyo midnight", (result) => {
     const late = new Date("2026-01-01T14:59:59.999Z");
     const card = review(fresh, result, late);
     expect(isDue(card, late)).toBe(false);
     expect(isDue(card, new Date("2026-01-01T15:00:00Z"))).toBe(result === "again");
-    expect(isDue(card, new Date("2026-01-30T15:00:00Z"))).toBe(true);
+    expect(isDue(card, new Date("2026-01-03T15:00:00Z"))).toBe(true);
   });
   it.each([0, 3, 4])("corrects a legacy %i-day miss without modifying history", (offset) => {
     const due_at = new Date(now.getTime() + offset * 86_400_000).toISOString();

@@ -99,3 +99,5 @@ export function parseImport(text: string): ImportedCard[] {
 export function cardKey(c: Pick<CardInput, "word" | "reading">) {
   return `${c.word.trim()}|${c.reading.trim()}`;
 }
+
+export const CARD_PAGE_SIZE = 50;

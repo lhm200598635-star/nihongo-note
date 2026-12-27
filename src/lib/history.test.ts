@@ -35,7 +35,7 @@ describe("Tokyo review-day boundaries", () => {
     expect(nextTokyoDayStart(now).toISOString()).toBe("2026-12-12T15:00:00.000Z");
   });
 
-  it("keeps past words in history and groups them by the latest card or event result", () => {
+  it("excludes today even when only the event or the card has caught up", () => {
     const missed = card("重複", "2026-12-12T01:00:00.000Z", "again");
     const remembered = card("旧結果", "2026-12-10T01:00:00.000Z", "again");
     const newToday = card("今日才学习", cutoff, "good");
@@ -48,9 +48,7 @@ describe("Tokyo review-day boundaries", () => {
 
     const history = historicalReviewGroups([remembered, missed, newToday, card("未学习", null)], events, now);
 
-    expect(history.reviewed).toHaveLength(2);
-    expect(history.good.map(({ id }) => id)).toEqual(["旧結果"]);
-    expect(history.again.map(({ id }) => id)).toEqual(["重複"]);
+    expect(history).toEqual({ reviewed: [], again: [], good: [] });
   });
 
   it("returns an honest empty state when no card has a confirmable past review", () => {

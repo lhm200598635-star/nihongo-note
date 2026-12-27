@@ -55,7 +55,9 @@ function splitSource(text: string) {
   };
 }
 
-export function studyContent(card: Pick<Card, "word" | "meaning" | "example" | "example_zh">) {
+export function studyContent(
+  card: Pick<Card, "word" | "meaning" | "example" | "example_zh"> & Partial<Pick<Card, "reading">>,
+) {
   const meaning = splitSource(card.meaning);
   const { text: exampleText, reading: exampleReading } = splitExampleReading(card.example);
   const example = splitSource(exampleText);
@@ -81,7 +83,12 @@ export function studyContent(card: Pick<Card, "word" | "meaning" | "example" | "
             .trim()
         : undefined,
     note: origin?.note,
-    context: origin?.context,
+    context:
+      card.reading &&
+      origin?.context?.normalize("NFKC") ===
+        (card.word + "(" + card.reading + ")").normalize("NFKC")
+        ? undefined
+        : origin?.context,
     topics: topicPatterns.filter(([, pattern]) => pattern.test(topicText)).map(([name]) => name),
   };
 }
@@ -143,7 +150,7 @@ export function dailyPlan(cards: readonly Card[], now: Date, newReviewed: Readon
     if (old) round.push(old);
     if (fresh) round.push(fresh);
   }
-  return { due, reviews, newCards, round };
+  return { due, reviews, newCards, round, completed: reviewed.length };
 }
 
 export function readDailyNewCards(scope: string, day: string): Set<string> {

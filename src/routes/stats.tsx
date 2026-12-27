@@ -5,7 +5,7 @@ import { useCards } from "@/lib/useCards";
 import { dailyPlan, readDailyNewCards } from "@/lib/study";
 import { tokyoDayStart } from "@/lib/history";
 import { useReviewDay } from "@/lib/useReviewDay";
-import { MASTERED_STAGE, isSameDay } from "@/lib/srs";
+import { MASTERED_STAGE } from "@/lib/srs";
 
 export const Route = createFileRoute("/stats")({
   head: () => ({
@@ -35,9 +35,10 @@ function StatsPage() {
     return {
       total: cards.length,
       due: plan.round.length,
+      allDue: plan.due.length,
       old: plan.reviews.length,
       fresh: plan.newCards.length,
-      today: cards.filter((c) => isSameDay(c.last_reviewed_at, now)).length,
+      today: plan.completed,
       mastered: stages[MASTERED_STAGE] ?? 0,
       accuracy: correct + wrong ? Math.round((correct / (correct + wrong)) * 100) : null,
       mistakes: cards.filter((c) => c.wrong_count > 0).length,
@@ -47,7 +48,8 @@ function StatsPage() {
   const max = Math.max(1, ...s.stages);
   const tiles = [
     ["单词总数", s.total],
-    ["今日待复习", s.due],
+    ["今日计划剩余", s.due],
+    ["词库待学总数", s.allDue],
     ["今日已复习", s.today],
     ["已掌握", s.mastered],
     ["正确率", s.accuracy === null ? "—" : `${s.accuracy}%`],
@@ -63,7 +65,15 @@ function StatsPage() {
           <div key={k} className="paper rounded-2xl p-4">
             <p className="text-sm text-muted-foreground">{k}</p>
             <p className="mt-1 text-3xl font-bold text-primary">{v}</p>
-            {k === "今日待复习" && (
+            {k === "正确率" && (
+              <p className="mt-1 text-xs text-muted-foreground">按当前词卡累计作答次数计算</p>
+            )}
+            {k === "词库待学总数" && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                含到期旧词和待学新词，不限每日计划
+              </p>
+            )}
+            {k === "今日计划剩余" && (
               <p className="mt-1 text-sm text-muted-foreground">
                 旧词 {s.old} · 新词 {s.fresh}
               </p>

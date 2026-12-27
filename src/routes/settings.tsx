@@ -101,7 +101,14 @@ function SettingsPage() {
         <p className="mb-2 text-xs text-muted-foreground">支持 JSON（本应用导出的文件或单词数组），或每行一个：单词|读音|中文|例句|例句翻译。重复的单词会跳过。</p>
         <Textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="粘贴 JSON 或 单词|读音|中文|例句|翻译" className="min-h-24 text-base" lang="ja" />
         <div className="mt-3 grid grid-cols-2 gap-2">
-          <Button size="touch" disabled={!text.trim() || bulkAdd.isPending} onClick={() => doImport(text)}>导入文本</Button>
+          <Button
+            size="touch"
+            className="disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none"
+            disabled={!text.trim() || bulkAdd.isPending}
+            onClick={() => doImport(text)}
+          >
+            导入文本
+          </Button>
           <Button variant="soft" size="touch" onClick={() => fileRef.current?.click()}>选择 JSON 文件</Button>
         </div>
         <input ref={fileRef} type="file" accept="application/json,.json,.txt" className="hidden"
