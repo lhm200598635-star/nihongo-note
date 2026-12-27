@@ -5,6 +5,7 @@ import { pictureScenes, pictureSrc } from "@/lib/pictureScenes";
 import { MemoryPicture } from "./MemoryPicture";
 import { useEnglish } from "@/lib/useEnglish";
 import { Contrasts, EnglishLine } from "./WordSupport";
+import { cardArt } from "@/lib/cardArt";
 import { meaningPicture } from "@/lib/meaningPictures";
 import { displayMeaning, questionMeaning } from "@/lib/english";
 import type { Card, Picture } from "@/lib/cards";
@@ -95,7 +96,7 @@ function ListeningPrompt({
 
 export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeCardProps) {
   const reading = card.reading || card.word;
-  const picture = content.picture ?? meaningPicture(card);
+  const picture = cardArt(card) ?? content.picture ?? meaningPicture(card);
   const english = useEnglish(card, flipped);
   useEffect(() => {
     if (flipped || !picture) return;
