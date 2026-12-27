@@ -9,7 +9,7 @@ function Scene({ id, alt, lazy }: { id: number; alt: string; lazy: boolean }) {
   const [failed, setFailed] = useState(false);
   return (
     <span
-      className={`relative block w-full overflow-hidden bg-muted ${id >= PICTURE_COUNT ? "aspect-[2/1]" : "aspect-[3/2]"}`}
+      className={`relative block w-full overflow-hidden bg-muted ${id >= 2048 ? "aspect-square max-h-[min(52dvh,28rem)] mx-auto" : id >= PICTURE_COUNT ? "aspect-[2/1]" : "aspect-[3/2]"}`}
     >
       {failed ? (
         <span className="absolute inset-0 flex items-center justify-center text-muted-foreground">
