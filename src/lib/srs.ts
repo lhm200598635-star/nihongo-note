@@ -1,6 +1,6 @@
 import { nextTokyoDayStart } from "./history";
 
-export const INTERVALS = [1, 2, 4, 7, 15, 30] as const;
+export const INTERVALS = [30, 30, 30, 30, 30, 30] as const;
 export const MASTERED_STAGE = INTERVALS.length;
 export const MISS_DAYS = 1;
 const DAY = 86_400_000;

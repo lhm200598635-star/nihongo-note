@@ -161,7 +161,7 @@ describe("daily review results", () => {
       expect(screen.getByText("未学習", { exact: true })).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
       expect(screen.getByText("轮末重练一次 · 明天复习")).toBeInTheDocument();
-      expect(screen.getByText("记住了 → 1 天后")).toBeInTheDocument();
+      expect(screen.getByText("记住了 → 30 天后")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "没记住" }));
 
       expect(screen.getByText("剩余 2 · 正在保存")).toBeInTheDocument();
@@ -205,11 +205,7 @@ describe("daily review results", () => {
       const cards = await readCards();
       expect(dailyPlan(cards, new Date(), new Set()).due).toEqual([]);
       const tomorrow = nextTokyoDayStart(new Date());
-      expect(
-        dailyPlan(cards, tomorrow, new Set())
-          .reviews.map((c) => c.id)
-          .sort(),
-      ).toEqual(["未学習", "次のカード"].sort());
+      expect(dailyPlan(cards, tomorrow, new Set()).reviews.map((c) => c.id)).toEqual(["未学習"]);
     } finally {
       finishSave();
       finishRefresh();
@@ -594,7 +590,7 @@ it("preserves both cloud review results when a second device submits a stale cop
       stage: 1,
       last_result: "good",
     });
-    expect(Date.parse(first.due_at) - Date.parse(first.last_reviewed_at!)).toBe(86_400_000);
+    expect(Date.parse(first.due_at) - Date.parse(first.last_reviewed_at!)).toBe(30 * 86_400_000);
     expect(second).toMatchObject({
       correct_count: 1,
       wrong_count: 1,

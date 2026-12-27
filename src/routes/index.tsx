@@ -38,7 +38,7 @@ export const Route = createFileRoute("/")({
       { title: "今日复习 · 我的日语词库" },
       {
         name: "description",
-        content: `按 ${INTERVALS.join(" / ")} 天分阶段复习，翻卡查看读音、意思和例句。`,
+        content: `记住后 ${INTERVALS[0]} 天再复习，翻卡查看读音、意思和例句。`,
       },
       { property: "og:title", content: "今日复习 · 我的日语词库" },
       { property: "og:description", content: "按间隔复习日语单词的闪卡。" },
@@ -360,8 +360,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
             待练旧词 {plan.reviews.length} 个 · 新词 {plan.newCards.length} 个
           </p>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            每天练 {DAILY_TARGET} 个，已练的词计入当天进度。记住后依次间隔 {INTERVALS.join(" / ")}{" "}
-            天。没记住会在轮末重练一次，明天再复习。
+            每天练 {DAILY_TARGET} 个，已练的词计入当天进度。记住后 {INTERVALS[0]} 天再复习。没记住会在轮末重练一次，明天再复习。
           </p>
           {todayTotal < DAILY_TARGET && (
             <p className="mt-1 text-sm text-muted-foreground">
