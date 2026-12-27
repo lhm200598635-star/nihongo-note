@@ -1,3 +1,4 @@
+import { cardArt } from "./cardArt";
 import rows from "./data/picture-meanings.tsv?raw";
 import { splitPicture, type Card, type Picture } from "./cards";
 import { definition, normalizeWord, type Lexeme } from "./lexeme";
@@ -89,8 +90,13 @@ export function meaningPicture(input: Lexeme): Picture | undefined {
 }
 
 export function pictureFor(
-  card: Pick<Card, "word" | "reading" | "meaning" | "example_zh">,
+  card: Pick<Card, "word" | "reading" | "meaning" | "example_zh"> & Partial<Pick<Card, "id">>,
   device?: ReadonlyMap<string, Picture>,
 ): Picture | undefined {
-  return splitPicture(card.example_zh).picture ?? device?.get(card.word) ?? meaningPicture(card);
+  return (
+    cardArt(card) ??
+    splitPicture(card.example_zh).picture ??
+    device?.get(card.word) ??
+    meaningPicture(card)
+  );
 }

@@ -1,3 +1,4 @@
+import { prepareArt } from "./cardArt";
 import { supabase } from "@/integrations/supabase/client";
 import { cardKey, type Card, type CardInput, type ImportedCard, type ReviewEvent } from "./cards";
 import { SEED_CARDS } from "./seed";
@@ -95,6 +96,7 @@ export function cloudRepo(userId: string): Repo {
   return {
     async list() {
       const all: Card[] = [];
+      const art: Promise<void>[] = [];
       for (let from = 0; ; from += 1000) {
         // Imports share a timestamp. Use a unique tiebreaker so page boundaries
         // never duplicate or skip cards from the same batch.
@@ -104,8 +106,10 @@ export function cloudRepo(userId: string): Repo {
           .range(from, from + 999);
         if (error) throw error;
         all.push(...(data as Card[]));
+        art.push(prepareArt(data as Card[]));
         if (data.length < 1000) break;
       }
+      await Promise.all(art);
       return all;
     },
     async listReviewEvents() {

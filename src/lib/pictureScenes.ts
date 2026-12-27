@@ -24,6 +24,7 @@ const wideScenes = new Map<string, number>([
 ]);
 
 export function pictureScenes(word: string, picture: Picture): number[] {
+  if (picture[1] >= 2048) return [picture[1]];
   const wide = wideScenes.get(word.normalize("NFKC").trim());
   if (wide !== undefined) return [wide];
   const [, ...indices] = picture;
@@ -31,5 +32,6 @@ export function pictureScenes(word: string, picture: Picture): number[] {
 }
 
 export function pictureSrc(id: number) {
+  if (id >= 2048) return `/illustrations-v3.local/${id}.webp`;
   return `/mnemonic-v2/${String(id).padStart(3, "0")}.webp`;
 }
