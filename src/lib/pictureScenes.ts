@@ -24,7 +24,7 @@ const wideScenes = new Map<string, number>([
 ]);
 
 export function pictureScenes(word: string, picture: Picture): number[] {
-  if (picture[1] >= 2048) return [picture[1]];
+  if (picture[1] >= 2048) return picture.slice(1) as number[];
   const wide = wideScenes.get(word.normalize("NFKC").trim());
   if (wide !== undefined) return [wide];
   const [, ...indices] = picture;

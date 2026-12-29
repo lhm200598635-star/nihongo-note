@@ -46,7 +46,30 @@ export const PICTURE_COUNT = 563;
 // knows how to render indices in the bundled illustrations, never a personal word list.
 export type Picture = readonly [caption: string, first: number, ...rest: number[]];
 
-export function splitPicture(value: string): {
+// Private, versioned hints. One h/w per は in the word and example respectively.
+// Keep existing source and illustration notes intact beneath the override.
+const hints = /(?:^|\r?\n)【辅助1】([hw]*):([hw]*)(?: (\d{4,15}(?:,\d{4,15}){0,2}) ([^\r\n]{1,64}))?$/u;
+
+export function spoken(card: Pick<Card, "example_zh">, text: string, field: "word" | "example") {
+  const codes = hints.exec(card.example_zh)?.[field === "word" ? 1 : 2];
+  if (!codes || codes.length !== text.split("は").length - 1) return text;
+  let index = 0;
+  return text.replace(/は/g, () => codes[index++] === "w" ? "ワ" : "ハ");
+}
+
+export function splitPicture(value: string) {
+  const match = hints.exec(value);
+  if (!match) return legacyPicture(value);
+  const old = legacyPicture(value.slice(0, match.index));
+  const note = [old.note, match[0].trimStart()].filter(Boolean).join("\n");
+  const [first, ...rest] = match[3]?.split(",").map(Number) ?? [];
+  if (!first || !match[4] || [first, ...rest].some(n => n < 2048 || n >= 2 ** 48))
+    return { ...old, note };
+  const picture: Picture = [match[4], first, ...rest];
+  return { text: old.text, note, picture };
+}
+
+function legacyPicture(value: string): {
   text: string;
   note: string;
   picture?: Picture;
@@ -64,10 +87,16 @@ export function splitPicture(value: string): {
   };
 }
 
-export function preservePicture(value: string, original?: Pick<Card, "word" | "example_zh"> | null, word?: string) {
+export function preservePicture(value: string, original?: (Pick<Card, "word" | "example_zh"> & Partial<Pick<Card, "reading" | "example">>) | null, word?: string, edited?: Pick<Card, "reading" | "example">) {
   const { note } = splitPicture(original?.example_zh ?? "");
-  if (!note || word?.trim() !== original?.word.trim()) return value;
-  return [value.trim(), note].filter(Boolean).join("\n");
+  if (!original || !note || word?.trim() !== original.word.trim()) return value;
+  const kept = edited ? note.replace(hints, (_, w, e, ids, caption) => {
+    const head = edited.reading.trim() === original.reading ? w : "";
+    const sentence = edited.example === original.example ? e : "";
+    if (!head && !sentence && !ids) return "";
+    return "\n【辅助1】" + head + ":" + sentence + (ids ? " " + ids + " " + caption : "");
+  }).trim() : note;
+  return [value.trim(), kept].filter(Boolean).join("\n");
 }
 
 export function splitExampleReading(example: string) {
