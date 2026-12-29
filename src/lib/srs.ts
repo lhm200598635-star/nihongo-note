@@ -2,7 +2,7 @@ import { nextTokyoDayStart } from "./history";
 
 export const INTERVALS = [3, 5, 7, 9, 20, 60] as const;
 export const MASTERED_STAGE = INTERVALS.length;
-export const MISS_DAYS = 1;
+export const MISS_DAYS = 3;
 const DAY = 86_400_000;
 
 export interface SrsState {
@@ -50,7 +50,7 @@ export function reviewDueTime(card: DueCard) {
   if (!Number.isFinite(last)) return due;
   // Translate only legacy automatic misses, preserving manual rescheduling.
   const offset = (due - last) / DAY;
-  if (card.last_result === "again" && [0, 3, 4].includes(offset)) return last + MISS_DAYS * DAY;
+  if (card.last_result === "again" && [0, 1, 3, 4].includes(offset)) return last + MISS_DAYS * DAY;
   return due;
 }
 

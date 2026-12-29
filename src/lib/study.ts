@@ -1,9 +1,11 @@
-import { splitExampleReading, splitPicture, type Card } from "./cards";
-import { groupTodayReviews, nextTokyoDayStart } from "./history";
+import { splitExampleReading, splitPicture, type Card, type ReviewEvent } from "./cards";
+import { groupTodayReviews, nextTokyoDayStart, tokyoDayStart } from "./history";
 import { isSameDay, reviewDueTime } from "./srs";
 
 export const DAILY_TARGET = 50;
-export const DAILY_NEW_LIMIT = 8;
+export const DAILY_NEW_LIMIT = 25;
+export const DAILY_MISS_LIMIT = 10;
+export const DAILY_REVIEW_TARGET = DAILY_TARGET - DAILY_NEW_LIMIT - DAILY_MISS_LIMIT;
 export const PRACTICE_LIMIT = 20;
 
 export const practiceModes = [
@@ -124,7 +126,7 @@ export function sortForStudy(cards: readonly Card[], now: Date) {
   );
 }
 
-export function dailyPlan(cards: readonly Card[], now: Date, newReviewed: ReadonlySet<string>) {
+export function dailyPlan(cards: readonly Card[], now: Date, newReviewed: ReadonlySet<string>, events: readonly ReviewEvent[] = []) {
   const { reviewed } = groupTodayReviews(cards, now);
   const reviewedIds = new Set(reviewed.map(({ id }) => id));
   const cutoff = nextTokyoDayStart(now).getTime();
@@ -132,25 +134,57 @@ export function dailyPlan(cards: readonly Card[], now: Date, newReviewed: Readon
     cards.filter((card) => !reviewedIds.has(card.id) && reviewDueTime(card) < cutoff),
     now,
   );
-  // A first answer on another device may not be in this browser's daily set.
-  const learned = reviewed.filter(
-    (card) => newReviewed.has(card.id) || card.correct_count + card.wrong_count === 1,
-  ).length;
+  // Count by the result before today's first answer, including after a manual retry.
+  const start = tokyoDayStart(now).getTime();
+  const previous = new Map<string, ReviewEvent>();
+  const attemptsToday = new Map<string, number>();
+  for (const event of events) {
+    if (!reviewedIds.has(event.card_id)) continue;
+    const time = Date.parse(event.reviewed_at);
+    if (!Number.isFinite(time) || time >= cutoff) continue;
+    if (time >= start) {
+      attemptsToday.set(event.card_id, (attemptsToday.get(event.card_id) ?? 0) + 1);
+      continue;
+    }
+    const old = previous.get(event.card_id);
+    if (!old || Date.parse(old.reviewed_at) < Date.parse(event.reviewed_at))
+      previous.set(event.card_id, event);
+  }
+  let learned = 0;
+  let retried = 0;
+  for (const card of reviewed) {
+    const prior = previous.get(card.id);
+    if (prior?.result === "again") retried++;
+    else if (!prior) {
+      const attempts = card.correct_count + card.wrong_count;
+      if (newReviewed.has(card.id) || attempts === 1 || attempts === attemptsToday.get(card.id)) learned++;
+      else if (isRememberedAfterMistake(card) || (card.last_result === "again" && card.wrong_count > 1)) retried++;
+    }
+  }
+
   const remaining = Math.max(0, DAILY_TARGET - reviewed.length);
   const fresh = due.filter(isNewCard);
-  const reserved = Math.min(fresh.length, Math.max(0, DAILY_NEW_LIMIT - learned), remaining);
-  const reviews = due.filter((card) => !isNewCard(card)).slice(0, remaining - reserved);
-  const newCards = fresh.slice(0, remaining - reviews.length);
+  const old = due.filter(c => !isNewCard(c) && c.last_result !== "again");
+  const missed = due.filter(c => c.last_result === "again");
+  const reserved = Math.min(fresh.length, remaining, Math.max(0, DAILY_NEW_LIMIT - learned));
+  const mistakes = missed.slice(0, Math.min(remaining - reserved, Math.max(0, DAILY_MISS_LIMIT - retried)));
+  const regular = old.slice(0, remaining - reserved - mistakes.length);
+  const newCards = fresh.slice(0, remaining - regular.length - mistakes.length);
 
-  // Show unfamiliar words early even when the learner stops partway through.
+  // Spread the missed cards through the round instead of front-loading them.
+  const reviews: Card[] = [];
+  const count = regular.length + mistakes.length;
+  for (let i = 0; i < count; i++) {
+    const index = Math.ceil(i * mistakes.length / count);
+    if (index < Math.ceil((i + 1) * mistakes.length / count)) reviews.push(mistakes[index]!);
+    else reviews.push(regular[i - index]!);
+  }
   const round: Card[] = [];
   for (let i = 0; i < Math.max(reviews.length, newCards.length); i++) {
-    const old = reviews[i];
-    const fresh = newCards[i];
-    if (old) round.push(old);
-    if (fresh) round.push(fresh);
+    if (reviews[i]) round.push(reviews[i]!);
+    if (newCards[i]) round.push(newCards[i]!);
   }
-  return { due, reviews, newCards, round, completed: reviewed.length };
+  return { due, reviews, regular, mistakes, newCards, round, completed: reviewed.length };
 }
 
 export function readDailyNewCards(scope: string, day: string): Set<string> {
