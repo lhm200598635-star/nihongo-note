@@ -66,6 +66,9 @@ export function studyContent(
   const { text: translation, picture } = splitPicture(card.example_zh);
   const exampleZh = splitSource(translation);
   const origin = [meaning, example, exampleZh].find((part) => part.source);
+  const compact = (text: string) => text.normalize("NFKC").replace(/\s+/gu, "");
+  const duplicate = card.reading && origin?.context &&
+    compact(origin.context) === compact(card.word + "(" + card.reading + ")");
   const topicText = [card.word, meaning.text, example.text, exampleZh.text, origin?.context].join(
     " ",
   );
@@ -85,12 +88,7 @@ export function studyContent(
             .trim()
         : undefined,
     note: origin?.note,
-    context:
-      card.reading &&
-      origin?.context?.normalize("NFKC") ===
-        (card.word + "(" + card.reading + ")").normalize("NFKC")
-        ? undefined
-        : origin?.context,
+    context: duplicate ? undefined : origin?.context,
     topics: topicPatterns.filter(([, pattern]) => pattern.test(topicText)).map(([name]) => name),
   };
 }
