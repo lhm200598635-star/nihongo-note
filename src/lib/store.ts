@@ -50,7 +50,7 @@ export interface Repo {
   list(): Promise<Card[]>;
   listReviewEvents(): Promise<ReviewEvent[]>;
   add(input: CardInput): Promise<void>;
-  update(id: string, patch: Partial<Card>): Promise<void>;
+  update(id: string, patch: Partial<Card>, expected?: string): Promise<void>;
   saveReview(card: Card, result: NonNullable<Card["last_result"]>): Promise<Card>;
   remove(id: string): Promise<void>;
   bulkAdd(items: ImportedCard[]): Promise<{ added: number; skipped: number }>;
@@ -60,8 +60,10 @@ export const localRepo: Repo = {
   async list() { return readLocal(); },
   async listReviewEvents() { return readLocalReviewEvents(); },
   async add(input) { writeLocal([newCard(input), ...readLocal()]); },
-  async update(id, patch) {
-    writeLocal(readLocal().map((c) => (c.id === id ? { ...c, ...patch, updated_at: new Date().toISOString() } : c)));
+  async update(id, patch, expected) {
+    const cards = readLocal();
+    if (expected !== undefined && !cards.some(c => c.id === id && c.updated_at === expected)) throw new Error("词卡已更改");
+    writeLocal(cards.map((c) => (c.id === id ? { ...c, ...patch, updated_at: new Date().toISOString() } : c)));
   },
   async saveReview(card, result) {
     const cards = readLocal();
@@ -127,9 +129,15 @@ export function cloudRepo(userId: string): Repo {
       const { error } = await supabase.from("vocab_cards").insert({ ...input, user_id: userId });
       if (error) throw error.code === "23505" ? new Error("这个单词已经存在") : error;
     },
-    async update(id, patch) {
+    async update(id, patch, expected) {
       const { id: _i, created_at: _c, updated_at: _u, ...rest } = patch;
-      const { error } = await supabase.from("vocab_cards").update(rest).eq("id", id);
+      const query = supabase.from("vocab_cards").update(rest).eq("id", id).eq("user_id", userId);
+      if (expected !== undefined) {
+        const result = await query.eq("updated_at", expected).select("id").maybeSingle();
+        if (result.error || !result.data) throw new Error("未保存，请刷新后核对");
+        return;
+      }
+      const { error } = await query;
       if (error) throw error.code === "23505" ? new Error("这个单词已经存在") : error;
     },
     async saveReview(card, result) {

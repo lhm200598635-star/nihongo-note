@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useRef, useState } from "react";
 import { Copy, Download, KeyRound, LogOut, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
+import { RevisionImport } from "@/components/RevisionImport";
 import { PageHeader } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -114,6 +115,7 @@ function SettingsPage() {
         <input ref={fileRef} type="file" accept="application/json,.json,.txt" className="hidden"
           onChange={async (e) => { const f = e.target.files?.[0]; if (f) await doImport(await f.text()); e.target.value = ""; }} />
         <Button variant="outline" size="touch" className="mt-2 w-full" onClick={doExport}><Download />导出全部 {cards.length} 个单词（JSON）</Button>
+        <RevisionImport key={session?.user.id ?? "local"} />
       </Section>
 
       {mode === "cloud" && <ApiSection />}
