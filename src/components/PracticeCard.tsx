@@ -1,3 +1,4 @@
+import { spoken } from "@/lib/cards";
 import { ExampleReading } from "./ExampleReading";
 import { useEffect, useState } from "react";
 import { Image as PictureIcon, Undo2, Volume2 } from "lucide-react";
@@ -95,8 +96,8 @@ function ListeningPrompt({
 }
 
 export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeCardProps) {
-  const reading = card.reading || card.word;
-  const picture = cardArt(card) ?? content.picture ?? meaningPicture(card);
+  const reading = spoken(card, card.reading || card.word, "word");
+  const picture = content.picture && content.picture[1] >= 2048 ? content.picture : cardArt(card) ?? content.picture ?? meaningPicture(card);
   const english = useEnglish(card, flipped);
   useEffect(() => {
     if (flipped || !picture) return;
@@ -175,7 +176,7 @@ export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeC
                 )}
               </div>
               <SpeakButton
-                text={content.exampleReading || content.example}
+                text={spoken(card, content.exampleReading || content.example, "example")}
                 label="朗读例句"
                 size="icon"
               />
@@ -209,7 +210,7 @@ export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeC
       <ListeningPrompt
         key={card.id}
         reading={reading.trim() || card.word}
-        example={example}
+        example={spoken(card, example, "example")}
         frame={frame}
       />
     );

@@ -1,3 +1,4 @@
+import { spoken } from "@/lib/cards";
 import { useMemo, useState } from "react";
 import { Eye, EyeOff, Grid2X2, Maximize2, Pencil } from "lucide-react";
 import type { Card } from "@/lib/cards";
@@ -107,7 +108,7 @@ function PictureCard({
           >
             <Pencil aria-hidden="true" />
           </Button>
-          <SpeakButton text={card.reading || card.word} />
+          <SpeakButton text={spoken(card, card.reading || card.word, "word")} />
         </div>
       )}
     </li>

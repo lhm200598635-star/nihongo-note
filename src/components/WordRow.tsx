@@ -1,3 +1,4 @@
+import { spoken } from "@/lib/cards";
 import { ExampleReading } from "./ExampleReading";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
@@ -56,7 +57,7 @@ export function WordRow({
             {displayMeaning(content.meaning, english)}
           </span>
         </button>
-        <SpeakButton text={card.reading || card.word} />
+        <SpeakButton text={spoken(card, card.reading || card.word, "word")} />
       </div>
       <EnglishLine entry={english} />
       {expanded && (
@@ -73,7 +74,7 @@ export function WordRow({
                 {content.exampleZh && <p className="text-sm">{content.exampleZh}</p>}
               </div>
               <SpeakButton
-                text={content.exampleReading || content.example}
+                text={spoken(card, content.exampleReading || content.example, "example")}
                 label="朗读例句"
                 size="icon"
               />

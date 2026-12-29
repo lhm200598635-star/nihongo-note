@@ -93,9 +93,11 @@ export function pictureFor(
   card: Pick<Card, "word" | "reading" | "meaning" | "example_zh"> & Partial<Pick<Card, "id">>,
   device?: ReadonlyMap<string, Picture>,
 ): Picture | undefined {
+  const note = splitPicture(card.example_zh).picture;
+  if (note && note[1] >= 2048) return note;
   return (
     cardArt(card) ??
-    splitPicture(card.example_zh).picture ??
+    note ??
     device?.get(card.word) ??
     meaningPicture(card)
   );

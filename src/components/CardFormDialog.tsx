@@ -51,7 +51,7 @@ export function CardFormDialog({
             const text = v.example.trim();
             const reading = exampleReading.trim();
             const example = text && reading ? `${text}\n【假名】${reading}` : text;
-            const example_zh = preservePicture(v.example_zh, card, v.word);
+            const example_zh = preservePicture(v.example_zh, card, v.word, { reading: v.reading, example });
             const r = cardInputSchema.safeParse({ ...v, example, example_zh });
             if (!r.success) {
               if (r.error.issues[0]?.path[0] === "example_zh") {
