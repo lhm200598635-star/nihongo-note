@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { PageHeader } from "@/components/AppShell";
-import { useCards } from "@/lib/useCards";
+import { useCards, useReviewHistory } from "@/lib/useCards";
 import { dailyPlan, readDailyNewCards } from "@/lib/study";
 import { tokyoDayStart } from "@/lib/history";
 import { useReviewDay } from "@/lib/useReviewDay";
@@ -23,9 +23,10 @@ export const Route = createFileRoute("/stats")({
 
 function StatsPage() {
   const { cards, scope } = useCards();
+  const { events } = useReviewHistory();
   const now = useReviewDay();
   const s = useMemo(() => {
-    const plan = dailyPlan(cards, now, readDailyNewCards(scope, tokyoDayStart(now).toISOString()));
+    const plan = dailyPlan(cards, now, readDailyNewCards(scope, tokyoDayStart(now).toISOString()), events);
     const correct = cards.reduce((n, c) => n + c.correct_count, 0);
     const wrong = cards.reduce((n, c) => n + c.wrong_count, 0);
     const stages = Array.from(
@@ -36,7 +37,8 @@ function StatsPage() {
       total: cards.length,
       due: plan.round.length,
       allDue: plan.due.length,
-      old: plan.reviews.length,
+      old: plan.regular.length,
+      missed: plan.mistakes.length,
       fresh: plan.newCards.length,
       today: plan.completed,
       mastered: stages[MASTERED_STAGE] ?? 0,
@@ -44,7 +46,7 @@ function StatsPage() {
       mistakes: cards.filter((c) => c.wrong_count > 0).length,
       stages,
     };
-  }, [cards, now, scope]);
+  }, [cards, now, scope, events]);
   const max = Math.max(1, ...s.stages);
   const tiles = [
     ["单词总数", s.total],
@@ -75,7 +77,7 @@ function StatsPage() {
             )}
             {k === "今日计划剩余" && (
               <p className="mt-1 text-sm text-muted-foreground">
-                旧词 {s.old} · 新词 {s.fresh}
+                新词 {s.fresh} · 到期旧词 {s.old} · 错题 {s.missed}
               </p>
             )}
           </div>

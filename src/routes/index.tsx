@@ -18,6 +18,9 @@ import { useReviewDay } from "@/lib/useReviewDay";
 import { SEED_CARDS } from "@/lib/seed";
 import {
   DAILY_TARGET,
+  DAILY_NEW_LIMIT,
+  DAILY_MISS_LIMIT,
+  DAILY_REVIEW_TARGET,
   dailyPlan,
   isNewCard,
   practiceModes,
@@ -221,8 +224,6 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
   const [flipped, setFlipped] = useState(false);
   const [doneCount, setDoneCount] = useState(0);
   const [correctCount, setCorrectCount] = useState(0);
-  const [retried, setRetried] = useState<ReadonlySet<string>>(new Set());
-  const [repeatMissed, setRepeatMissed] = useState(true);
   const [pendingAnswer, setPendingAnswer] = useState<{
     queue: string[];
     result: "good" | "again";
@@ -256,8 +257,8 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
     [contentById],
   );
   const plan = useMemo(
-    () => dailyPlan(cards, now, newProgress?.day === day ? newProgress.ids : new Set()),
-    [cards, now, day, newProgress],
+    () => dailyPlan(cards, now, newProgress?.day === day ? newProgress.ids : new Set(), history.events),
+    [cards, now, day, newProgress, history.events],
   );
   const groups = useMemo(() => groupTodayReviews(cards, now), [cards, now]);
   const historical = useMemo(
@@ -281,10 +282,8 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
   const upcoming = pendingAnswer?.queue.filter((id) => byId.has(id));
   const shown = upcoming?.length && upcoming[0] !== remaining[0] ? upcoming : remaining;
   const showingNext = shown !== remaining;
-  const start = (list: readonly Card[], { repeatMissed = true } = {}) => {
+  const start = (list: readonly Card[]) => {
     setQueue(list.map((card) => card.id));
-    setRepeatMissed(repeatMissed);
-    setRetried(new Set());
     setFlipped(false);
     setDoneCount(0);
     setCorrectCount(0);
@@ -298,7 +297,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
       loading={history.loading}
       isError={history.isError}
       onReload={() => void history.refetch()}
-      onReview={(list) => start(list, { repeatMissed: false })}
+      onReview={start}
     />
   );
 
@@ -360,14 +359,14 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
             今日计划剩余 {plan.round.length} 个 · 词库待学总数 {plan.due.length} 个
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            待练旧词 {plan.reviews.length} 个 · 新词 {plan.newCards.length} 个
+            新词 {plan.newCards.length} 个 · 到期旧词 {plan.regular.length} 个 · 错题 {plan.mistakes.length} 个
           </p>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            每天计划练 {DAILY_TARGET} 个不同的词。超额加练会同步增加已练数和进度分母，同一词当天只计一次。连续记住后依次间隔 {INTERVALS.join(" / ")} 天，掌握后保持 {INTERVALS[INTERVALS.length - 1]} 天。没记住会在轮末重练一次，明天再复习。
+            每天计划 {DAILY_TARGET} 个不同的词，优先安排 {DAILY_NEW_LIMIT} 个新词、{DAILY_REVIEW_TARGET} 个到期旧词，错题最多 {DAILY_MISS_LIMIT} 个。数量不足时用新词或其他到期旧词补齐。没记住的词本轮不重复，{MISS_DAYS} 天后可再练。连续记住后依次间隔 {INTERVALS.join(" / ")} 天。
           </p>
           {todayTotal < DAILY_TARGET && (
             <p className="mt-1 text-sm text-muted-foreground">
-              今天可练的词不足 {DAILY_TARGET} 个，未到期的词不会提前出现。
+              今日小轮可安排的词不足 {DAILY_TARGET} 个，未到期的词不会提前出现。
             </p>
           )}
           <div role="group" aria-label="选择练习方式" className="mt-4 grid grid-cols-3 gap-2">
@@ -387,7 +386,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
           <Button
             size="xl"
             className="mt-4 w-full"
-            disabled={dailyCards.length === 0}
+            disabled={dailyCards.length === 0 || (history.loading && plan.completed > 0)}
             onClick={() => start(dailyCards)}
           >
             {dailyCards.length ? "开始今日小轮" : "今日小轮已完成"}
@@ -399,7 +398,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
               className="mt-2 w-full"
               onClick={() => start(plan.due)}
             >
-              复习全部待练词（{plan.due.length}）
+              额外练习全部待练词（{plan.due.length}，不限错题数）
             </Button>
           )}
           {plan.due.length === 0 && (
@@ -498,7 +497,6 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
     );
   }
 
-  const retryOnMiss = repeatMissed && !retried.has(current.id);
   const pendingProgress = showingNext ? 1 : 0;
   const details = contentById.get(current.id) ?? studyContent(current);
   const completedCount = doneCount + pendingProgress;
@@ -506,11 +504,9 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
   const answer = async (result: "good" | "again") => {
     if (saving.current) return;
     saving.current = true;
-    const [, ...rest] = remaining;
-    const retryLater = retryOnMiss && result === "again";
-    const nextQueue = retryLater ? [...rest, current.id] : rest;
+    const [, ...nextQueue] = remaining;
     setPendingAnswer({ queue: nextQueue, result });
-    if (rest.length > 0) setFlipped(false);
+    if (nextQueue.length > 0) setFlipped(false);
 
     try {
       const saved = await grade.mutateAsync({ card: current, result });
@@ -522,12 +518,13 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
         saveDailyNewCards(scope, savedDay, ids);
         setNewProgress({ day: savedDay, ids });
       }
-      if (retryLater) setRetried((ids) => new Set(ids).add(current.id));
       setQueue(nextQueue);
       setDoneCount((n) => n + 1);
       if (result === "good") setCorrectCount((count) => count + 1);
-      if (rest.length === 0) setFlipped(false);
-      if (nextQueue.length === 0) void refreshReviews();
+      if (nextQueue.length === 0) {
+        setFlipped(false);
+        void refreshReviews();
+      }
     } catch {
       // The mutation shows the error. Return to the unsaved card's answer.
       setFlipped(true);
@@ -581,7 +578,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
             记住了
           </Button>
           <p className="text-center text-xs text-muted-foreground">
-            {retryOnMiss ? "轮末重练一次 · 明天复习" : `没记住 → ${MISS_DAYS} 天后`}
+            没记住 → {MISS_DAYS} 天后
           </p>
           <p className="text-center text-xs text-muted-foreground">
             记住了 → {nextIntervalDays(current.stage)} 天后
