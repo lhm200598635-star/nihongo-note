@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/AppShell";
 import { SpeakButton } from "@/components/SpeakButton";
 import { Button } from "@/components/ui/button";
-import { CARD_PAGE_SIZE as PAGE_SIZE, type Card } from "@/lib/cards";
+import { CARD_PAGE_SIZE as PAGE_SIZE, spoken, type Card } from "@/lib/cards";
 import { studyContent } from "@/lib/study";
 import { useEnglish } from "@/lib/useEnglish";
 import { Contrasts, EnglishLine } from "@/components/WordSupport";
@@ -91,15 +91,15 @@ function MistakesPage() {
                     <span className="rounded-full bg-destructive/10 px-2.5 py-0.5 text-xs font-semibold text-destructive">
                       错 {c.wrong_count} 次
                     </span>
-                    <SpeakButton text={c.reading || c.word} />
+                    <SpeakButton text={spoken(c, c.reading || c.word, "word")} />
                     <PictureThumbnail card={c} device={pictures} />
                   </div>
                 </div>
                 {content.note && (
                   <div className="mt-2 min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere] text-pretty">
-                    <p>【{content.note}】</p>
+                    <p className="text-balance">【{content.note}】</p>
                     {content.context && (
-                      <p lang="ja" className="whitespace-pre-line">
+                      <p lang="ja" className="font-jp mt-1 whitespace-pre-line text-pretty [line-break:strict] [overflow-wrap:anywhere]">
                         {content.context}
                       </p>
                     )}

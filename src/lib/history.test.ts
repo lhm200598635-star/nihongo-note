@@ -51,6 +51,20 @@ describe("Tokyo review-day boundaries", () => {
     expect(history).toEqual({ reviewed: [], again: [], good: [] });
   });
 
+  it("cannot reintroduce a reviewed ID through an older event arriving later", () => {
+    const current = card("a", cutoff, "again");
+    const stale = card("b", "2026-12-10T00:00:00Z", "good");
+    const events = [
+      event("b", cutoff, "again"),
+      event("b", "2026-12-11T00:00:00Z", "good"),
+      event("a", "2026-12-11T00:00:00Z", "good"),
+    ];
+    for (const order of [events, [...events].reverse()]) {
+      expect(historicalReviewGroups([current, stale], order, now).reviewed).toEqual([]);
+    }
+    expect(groupTodayReviews([current, stale], now).again).toEqual([current]);
+  });
+
   it("returns an honest empty state when no card has a confirmable past review", () => {
     const history = historicalReviewGroups([
       card("未学习", null),

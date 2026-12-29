@@ -138,12 +138,27 @@
 @utility safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 0.5rem); }
 @utility safe-top { padding-top: env(safe-area-inset-top); }
 
+/* Cover fractional-pixel seams above the fixed navigation without shrinking the answer. */
+.review-actions {
+  position: relative;
+  margin-top: -1px;
+  box-shadow: none;
+}
+.review-actions::before {
+  content: "";
+  position: absolute;
+  inset: -8px 0 auto;
+  height: 8px;
+  background: linear-gradient(transparent, var(--background));
+  pointer-events: none;
+}
+
 /* Keep grading reachable above the fixed nav, even on long illustrated cards.
    In landscape the short viewport needs the space for the answer itself. */
 @media (min-height: 30rem) {
   .review-actions {
     position: sticky;
-    bottom: calc(4rem + 1px + max(env(safe-area-inset-bottom), 0.5rem));
+    bottom: calc(4rem + max(env(safe-area-inset-bottom), 0.5rem));
   }
 }
 

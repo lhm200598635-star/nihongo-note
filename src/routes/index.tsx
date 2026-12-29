@@ -184,14 +184,14 @@ function HistoryResults({
         <p className="mt-4 text-sm text-muted-foreground">这一组暂时没有词卡。</p>
       ) : (
         <>
-          <ul aria-label="历史词卡" className="mt-4 max-h-64 divide-y overflow-y-auto">
+          <ul aria-label="历史词卡" className="mt-4 max-h-64 divide-y overflow-y-auto pr-3 [scrollbar-gutter:stable]">
             {list.map((card) => (
               <li key={card.id} className="flex items-baseline gap-2 py-2.5">
                 <span lang="ja" className="min-w-0 break-words font-jp font-bold">
                   {card.word}
                 </span>
                 {card.reading && card.reading !== card.word && (
-                  <span lang="ja" className="text-sm text-muted-foreground">
+                  <span lang="ja" className="min-w-0 break-words text-sm text-muted-foreground">
                     {card.reading}
                   </span>
                 )}
@@ -224,6 +224,8 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
   const [flipped, setFlipped] = useState(false);
   const [doneCount, setDoneCount] = useState(0);
   const [correctCount, setCorrectCount] = useState(0);
+  const [retryIds, setRetryIds] = useState<Set<string>>(() => new Set());
+  const [autoRetry, setAutoRetry] = useState(true);
   const [pendingAnswer, setPendingAnswer] = useState<{
     queue: string[];
     result: "good" | "again";
@@ -282,13 +284,15 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
   const upcoming = pendingAnswer?.queue.filter((id) => byId.has(id));
   const shown = upcoming?.length && upcoming[0] !== remaining[0] ? upcoming : remaining;
   const showingNext = shown !== remaining;
-  const start = (list: readonly Card[]) => {
+  const start = (list: readonly Card[], allowRetry = true) => {
+    setRetryIds(new Set());
+    setAutoRetry(allowRetry);
     setQueue(list.map((card) => card.id));
     setFlipped(false);
     setDoneCount(0);
     setCorrectCount(0);
   };
-  const retry = () => start(groups.again);
+  const retry = () => start(groups.again, false);
   const historyResults = (
     <HistoryResults
       groups={historical}
@@ -297,7 +301,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
       loading={history.loading}
       isError={history.isError}
       onReload={() => void history.refetch()}
-      onReview={start}
+      onReview={(list) => start(list, false)}
     />
   );
 
@@ -362,7 +366,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
             新词 {plan.newCards.length} 个 · 到期旧词 {plan.regular.length} 个 · 错题 {plan.mistakes.length} 个
           </p>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            每天计划 {DAILY_TARGET} 个不同的词，优先安排 {DAILY_NEW_LIMIT} 个新词、{DAILY_REVIEW_TARGET} 个到期旧词，错题最多 {DAILY_MISS_LIMIT} 个。数量不足时用新词或其他到期旧词补齐。没记住的词本轮不重复，{MISS_DAYS} 天后可再练。连续记住后依次间隔 {INTERVALS.join(" / ")} 天。
+            每天计划 {DAILY_TARGET} 个不同的词，优先安排 {DAILY_NEW_LIMIT} 个新词、{DAILY_REVIEW_TARGET} 个到期旧词，错题最多 {DAILY_MISS_LIMIT} 个。数量不足时用新词或其他到期旧词补齐。没记住的词在轮末重练一次，明天再复习。当天同一词只计一次，超额加练会同步增加已练数和进度分母。连续记住后依次间隔 {INTERVALS.join(" / ")} 天。
           </p>
           {todayTotal < DAILY_TARGET && (
             <p className="mt-1 text-sm text-muted-foreground">
@@ -497,6 +501,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
     );
   }
 
+  const canRetry = autoRetry && !retryIds.has(current.id);
   const pendingProgress = showingNext ? 1 : 0;
   const details = contentById.get(current.id) ?? studyContent(current);
   const completedCount = doneCount + pendingProgress;
@@ -504,9 +509,11 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
   const answer = async (result: "good" | "again") => {
     if (saving.current) return;
     saving.current = true;
-    const [, ...nextQueue] = remaining;
+    const [, ...rest] = remaining;
+    const enqueue = result === "again" && canRetry;
+    const nextQueue = enqueue ? [...rest, current.id] : rest;
     setPendingAnswer({ queue: nextQueue, result });
-    if (nextQueue.length > 0) setFlipped(false);
+    if (rest.length > 0) setFlipped(false);
 
     try {
       const saved = await grade.mutateAsync({ card: current, result });
@@ -518,13 +525,12 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
         saveDailyNewCards(scope, savedDay, ids);
         setNewProgress({ day: savedDay, ids });
       }
+      if (enqueue) setRetryIds(ids => new Set(ids).add(current.id));
+      if (rest.length === 0) setFlipped(false);
       setQueue(nextQueue);
       setDoneCount((n) => n + 1);
       if (result === "good") setCorrectCount((count) => count + 1);
-      if (nextQueue.length === 0) {
-        setFlipped(false);
-        void refreshReviews();
-      }
+      if (!nextQueue.length) void refreshReviews();
     } catch {
       // The mutation shows the error. Return to the unsaved card's answer.
       setFlipped(true);
@@ -578,7 +584,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
             记住了
           </Button>
           <p className="text-center text-xs text-muted-foreground">
-            没记住 → {MISS_DAYS} 天后
+            {canRetry ? "轮末重练一次 · 明天复习" : <>没记住 → {MISS_DAYS} 天后</>}
           </p>
           <p className="text-center text-xs text-muted-foreground">
             记住了 → {nextIntervalDays(current.stage)} 天后

@@ -68,7 +68,7 @@ function StatsPage() {
             <p className="text-sm text-muted-foreground">{k}</p>
             <p className="mt-1 text-3xl font-bold text-primary">{v}</p>
             {k === "正确率" && (
-              <p className="mt-1 text-xs text-muted-foreground">按当前词卡累计作答次数计算</p>
+              <p className="mt-1 text-xs text-muted-foreground">按当前词卡累计作答次数计算，含重练</p>
             )}
             {k === "词库待学总数" && (
               <p className="mt-1 text-xs text-muted-foreground">

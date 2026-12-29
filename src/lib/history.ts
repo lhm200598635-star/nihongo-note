@@ -55,12 +55,25 @@ export function historicalReviewGroups(
   now = new Date(),
 ): ReviewGroups {
   const cutoff = tokyoDayStart(now).getTime();
+  // Exclude by ID before selecting the latest historical answer. Either snapshot
+  // can arrive first when a second device submits a review.
+  const excluded = new Set<string>();
+  for (const card of cards) {
+    if ((timestamp(card.last_reviewed_at) ?? -Infinity) >= cutoff) excluded.add(card.id);
+  }
   const byId = new Map(cards.map((card) => [card.id, card]));
 
   const latest = new Map<string, { card: Card; result: ReviewResult; reviewedAt: number }>();
 
   const record = (card: Card, result: ReviewResult, reviewedAt: number | null) => {
-    if (reviewedAt === null || reviewedAt >= cutoff + DAY) return;
+    if (reviewedAt === null || excluded.has(card.id)) return;
+    if (reviewedAt >= cutoff) {
+      if (reviewedAt < cutoff + DAY) {
+        excluded.add(card.id);
+        latest.delete(card.id);
+      }
+      return;
+    }
     const current = latest.get(card.id);
     if (!current || reviewedAt >= current.reviewedAt) {
       latest.set(card.id, { card, result, reviewedAt });
@@ -76,10 +89,5 @@ export function historicalReviewGroups(
     if (card) record(card, event.result, timestamp(event.reviewed_at));
   }
 
-  // A card and its event log may refresh at different times. Either can prove a review today.
-  return groupsFrom(
-    [...latest.values()].filter(
-      ({ card, reviewedAt }) => reviewedAt < cutoff && (timestamp(card.last_reviewed_at) ?? 0) < cutoff,
-    ),
-  );
+  return groupsFrom([...latest.values()]);
 }
