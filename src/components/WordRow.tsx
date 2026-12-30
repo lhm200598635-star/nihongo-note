@@ -17,10 +17,12 @@ export function WordRow({
   edit,
   device,
   deck = [],
+  sharedAction,
 }: {
   card: Card;
   deck?: readonly Card[];
-  edit: (card: Card) => void;
+  edit?: (card: Card) => void;
+  sharedAction?: React.ReactNode;
   device?: ReadonlyMap<string, Picture>;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -62,6 +64,7 @@ export function WordRow({
         <SpeakButton text={spoken(card, card.reading || card.word, "word")} />
       </div>
       <EnglishLine entry={english} />
+      {sharedAction}
       {expanded && (
         <div className="space-y-3 break-words border-t pt-3">
           {content.example && (
@@ -83,7 +86,7 @@ export function WordRow({
             </div>
           )}
           <Contrasts card={card} deck={deck} expanded />
-          <Button
+          {edit && <Button
             type="button"
             variant="soft"
             size="touch"
@@ -91,7 +94,7 @@ export function WordRow({
             onClick={() => edit(card)}
           >
             编辑
-          </Button>
+          </Button>}
         </div>
       )}
     </li>
