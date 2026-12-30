@@ -379,7 +379,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
           <p className="mt-1 text-sm text-muted-foreground">
             新词 {plan.newCards.length} 个 · 到期旧词 {plan.regular.length} 个 · 错题 {plan.mistakes.length} 个
           </p>
-          {(plan.course.length > 0 || plan.draw.length > 0) && <p className="mt-1 text-sm text-primary">其中网课新词 {plan.course.length} 个 · 掌握词抽查 {plan.draw.length} 个</p>}
+          {(plan.course.length > 0 || plan.draw.length > 0) && <p className="mt-1 text-sm text-primary">{plan.course.length>0 && <>其中网课新词 {plan.course.length} 个 · </>}掌握词抽查 {plan.draw.length} 个</p>}
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
             每天计划 {DAILY_TARGET} 个不同的词，优先安排 {classes.size ? <>{DAILY_NEW_LIMIT - COURSE_TARGET} 个新词、{COURSE_TARGET} 个近期网课新词</> : <>{DAILY_NEW_LIMIT} 个新词</>}、{DAILY_REVIEW_TARGET} 个到期旧词、{DRAW_TARGET} 个已到期的掌握词抽查和最多 {DAILY_MISS_LIMIT} 个错题。数量不足时用新词或其他到期旧词补齐。没记住的词在轮末重练一次，明天再复习。当天同一词只计一次，超额加练会同步增加已练数和进度分母。连续记住后依次间隔 {INTERVALS.join(" / ")} 天。
           </p>

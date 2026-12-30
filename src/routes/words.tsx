@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useDevicePictures } from "@/lib/devicePictures";
@@ -37,7 +37,7 @@ export const Route = createFileRoute("/words")({
 function WordsPage() {
   const { cards, loading, scope, mode } = useCards();
   const [shared,setShared]=useState(false);
-  useEffect(()=>{if(mode==="cloud" && window.location.hash==="#shared") setShared(true)},[mode]);
+  useEffect(()=>{if(window.location.hash==="#shared") setShared(true)},[mode]);
   const sharedView=mode==="cloud" && shared;
   function switchView(next:boolean){
     stopSpeaking();
@@ -99,6 +99,11 @@ function WordsPage() {
           </Button>
         )}
       />
+      {mode==="local" && shared && !loading && <section className="paper mb-4 space-y-3 rounded-2xl p-4">
+        <h2 className="font-semibold">共享词库</h2>
+        <p className="text-sm text-muted-foreground">登录后可浏览配图、例句和发音，挑选想学的词。下方是本机词库。</p>
+        <Button size="touch" asChild className="w-full"><Link to="/auth" hash="shared">登录或注册后查看共享词库</Link></Button>
+      </section>}
       {mode==="cloud" && <div className="mb-4 grid grid-cols-2 gap-2" role="group" aria-label="切换词库">
         <Button size="touch" aria-pressed={!sharedView} variant={sharedView?"soft":"default"} onClick={()=>switchView(false)}>我的词库</Button>
         <Button size="touch" aria-pressed={sharedView} variant={sharedView?"default":"soft"} onClick={()=>switchView(true)}>共享词库</Button>

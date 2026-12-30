@@ -82,7 +82,7 @@ function SettingsPage() {
         {session ? (
           <>
             <p className="text-sm">已登录：<span className="font-medium">{session.user.email}</span></p>
-            <p className="mt-1 text-xs text-muted-foreground">你的词库保存在云端，只有你本人能读取。</p>
+            <p className="mt-1 text-xs text-muted-foreground">学习记录仅自己可见。只有共享词库的发布账号会自动分享词条，其他账号的词库保持私密。</p>
             {localCount > 0 && (
               <Button variant="soft" size="touch" className="mt-3 w-full" onClick={() => doImport(JSON.stringify(localCards()))}>
                 <Upload />把本机的 {localCount} 个单词合并到云端

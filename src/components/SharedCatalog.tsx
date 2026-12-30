@@ -43,13 +43,22 @@ export function SharedCatalog({ mine, scope }: { mine: readonly Card[]; scope: s
     async function sync() {
       const seen = new Map<string, Card>();
       const repo = cloudRepo(scope);
-      for (let page = 0; active; page++) {
-        const result = await repo.catalog!(page);
+      // Initialize the publisher once, then fetch small ordered batches.
+      let page = 0;
+      while (active) {
+        const count = page === 0 ? 1 : 3;
+        const results = await Promise.all(
+          Array.from({length: count}, (_, i) => repo.catalog!(page + i))
+        );
         if (!active) return;
-        setOwner(result.owner);
-        for (const item of result.items) seen.set(cardKey(item), displayCard(item));
+        for (const result of results) {
+          setOwner(result.owner);
+          for (const item of result.items) seen.set(cardKey(item), displayCard(item));
+          if (!result.more) break;
+        }
         setCards([...seen.values()]);
-        if (!result.more) break;
+        if (results.some(r => !r.more)) break;
+        page += count;
       }
     }
     void sync()
@@ -112,7 +121,7 @@ export function SharedCatalog({ mine, scope }: { mine: readonly Card[]; scope: s
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
           {owner
-            ? "这里是其他登录用户看到的内容。新增词条自动共享，课堂来源和学习记录仅自己可见。释义中加【私密】可整条排除。"
+            ? "新增词条自动共享。课堂来源和学习记录仅自己可见。请勿将私人信息写进词义或例句。释义加【私密】可排除整条，已保存的副本会保留。"
             : "点词条查看例句，点图片放大。加入我的词库后即可独立复习，已有词不会被覆盖。"}
         </p>
       </div>

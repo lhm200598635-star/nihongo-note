@@ -87,7 +87,7 @@ function StatsPage() {
             {k === "今日计划剩余" && (
               <p className="mt-1 text-sm text-muted-foreground">
                 新词 {s.fresh} · 到期旧词 {s.old} · 错题 {s.missed}
-                {(s.course>0 || s.draw>0) && <span className="mt-1 block text-xs text-primary">含网课新词 {s.course} · 掌握词抽查 {s.draw}</span>}
+                {(s.course>0 || s.draw>0) && <span className="mt-1 block text-xs text-primary">{s.course>0 && <>含网课新词 {s.course} · </>}掌握词抽查 {s.draw}</span>}
               </p>
             )}
           </div>
