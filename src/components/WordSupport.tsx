@@ -1,3 +1,5 @@
+import { sameSound } from "@/lib/insights";
+import { phrasesFor } from "@/lib/phrases";
 import { ChevronDown, Volume2 } from "lucide-react";
 import { toast } from "sonner";
 import { SpeakButton } from "./SpeakButton";
@@ -60,16 +62,57 @@ export function EnglishLine({
   );
 }
 
-export function Contrasts({ card, expanded = false }: { card: Lexeme; expanded?: boolean }) {
+export function Contrasts({
+  card,
+  deck = [],
+  expanded = false,
+}: {
+  card: Lexeme;
+  deck?: readonly Lexeme[];
+  expanded?: boolean;
+}) {
   const entries = comparisonsFor(card);
-  if (!entries.length) return null;
+  const similar = sameSound(card, deck).filter((c) => !entries.some((e) => e.word === c.word));
+  const phrases = phrasesFor(card.word);
+  if (!entries.length && !similar.length && !phrases.length) return null;
   return (
     <details open={expanded} className="group min-w-0 border-t border-border/70 text-sm">
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-1 rounded-md px-1 font-medium text-primary focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
-        <span>词义对比</span>
+        <span>{entries.length || similar.length ? "词义对比" : "常用搭配"}</span>
         <ChevronDown className="size-4 group-open:rotate-180" aria-hidden />
       </summary>
       <div className="space-y-3 pb-2">
+        {phrases.length > 0 && (
+          <div>
+            {(entries.length > 0 || similar.length > 0) && (
+              <p className="mb-1 font-medium">常用搭配</p>
+            )}
+            {phrases.map(([jp, kana, zh]) => (
+              <div key={jp} className="flex items-center justify-between gap-2 py-1">
+                <div className="min-w-0 break-words">
+                  <p lang="ja" className="font-jp text-base">
+                    {jp}
+                  </p>
+                  <p className="text-muted-foreground">{zh}</p>
+                </div>
+                <SpeakButton size="icon" text={kana!} label={"朗读搭配 " + jp} />
+              </div>
+            ))}
+          </div>
+        )}
+        {similar.length > 0 && (
+          <div>
+            <p className="font-medium">同读音 · 注意写法和词义</p>
+            {similar.map((c) => (
+              <p key={c.word} className="mt-1 break-words">
+                <span lang="ja" className="font-jp text-base">
+                  {c.word}
+                </span>{" "}
+                · {c.meaning}
+              </p>
+            ))}
+          </div>
+        )}
         {entries.map(({ word, reading, meaning, kind, note }) => (
           <div key={kind + word + reading} className="min-w-0 break-words px-1">
             <div className="flex flex-wrap items-center justify-between gap-x-1">

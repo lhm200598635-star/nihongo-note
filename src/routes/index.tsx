@@ -1,3 +1,5 @@
+import { toast } from "sonner";
+import { CheckIn } from "@/components/CheckIn";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, RotateCcw, Sparkles } from "lucide-react";
@@ -17,6 +19,7 @@ import {
 import { useReviewDay } from "@/lib/useReviewDay";
 import { SEED_CARDS } from "@/lib/seed";
 import {
+  COURSE_TARGET, DRAW_TARGET,
   DAILY_TARGET,
   DAILY_NEW_LIMIT,
   DAILY_MISS_LIMIT,
@@ -251,13 +254,21 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
     () => new Map(cards.map((card) => [card.id, studyContent(card)])),
     [cards],
   );
-  const lessons = useMemo(
-    () =>
-      [
-        ...new Set([...contentById.values()].flatMap(({ lesson }) => (lesson ? [lesson] : []))),
-      ].sort((left, right) => right.localeCompare(left, "zh-Hans", { numeric: true })),
-    [contentById],
-  );
+  const classes = useMemo(() => {
+    const map = new Map<string, Card[]>();
+    for (const card of cards) {
+      const label = contentById.get(card.id)?.lesson;
+      if (!label) continue;
+      const group = map.get(label) ?? [];
+      group.push(card);
+      map.set(label, group);
+    }
+    return map;
+  }, [cards, contentById]);
+  const lessons = [...classes.keys()].sort((a,b) => b.localeCompare(a,"zh-Hans",{numeric:true}));
+  const [selected,selectClass] = useState("");
+  const active = classes.has(selected) ? selected : lessons[0];
+  const currentClass = classes.get(active ?? "") ?? [];
   const plan = useMemo(
     () => dailyPlan(cards, now, newProgress?.day === day ? newProgress.ids : new Set(), history.events),
     [cards, now, day, newProgress, history.events],
@@ -350,6 +361,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
           title="今日复习"
           sub={mode === "cloud" ? "已登录 · 云端同步" : "本机模式 · 登录后可云端保存"}
         />
+        <CheckIn cards={cards} events={history.events} now={now} loading={history.loading} error={history.isError} />
         <section aria-labelledby="daily-practice" className="paper rounded-3xl p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="daily-practice" className="text-lg font-semibold">
@@ -365,8 +377,9 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
           <p className="mt-1 text-sm text-muted-foreground">
             新词 {plan.newCards.length} 个 · 到期旧词 {plan.regular.length} 个 · 错题 {plan.mistakes.length} 个
           </p>
+          {(plan.course.length > 0 || plan.draw.length > 0) && <p className="mt-1 text-sm text-primary">其中网课新词 {plan.course.length} 个 · 掌握词抽查 {plan.draw.length} 个</p>}
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            每天计划 {DAILY_TARGET} 个不同的词，优先安排 {DAILY_NEW_LIMIT} 个新词、{DAILY_REVIEW_TARGET} 个到期旧词，错题最多 {DAILY_MISS_LIMIT} 个。数量不足时用新词或其他到期旧词补齐。没记住的词在轮末重练一次，明天再复习。当天同一词只计一次，超额加练会同步增加已练数和进度分母。连续记住后依次间隔 {INTERVALS.join(" / ")} 天。
+            每天计划 {DAILY_TARGET} 个不同的词，优先安排 {DAILY_NEW_LIMIT - COURSE_TARGET} 个新词、{COURSE_TARGET} 个近期网课新词、{DAILY_REVIEW_TARGET} 个到期旧词、{DRAW_TARGET} 个已到期的掌握词抽查和最多 {DAILY_MISS_LIMIT} 个错题。数量不足时用新词或其他到期旧词补齐。没记住的词在轮末重练一次，明天再复习。当天同一词只计一次，超额加练会同步增加已练数和进度分母。连续记住后依次间隔 {INTERVALS.join(" / ")} 天。
           </p>
           {todayTotal < DAILY_TARGET && (
             <p className="mt-1 text-sm text-muted-foreground">
@@ -411,6 +424,17 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
             </Button>
           )}
         </section>
+        {active && <section aria-label="网课复习" className="paper mt-4 rounded-3xl p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">网课复习</h2>
+            <select aria-label="选择网课日期" value={active} onChange={e=>selectClass(e.target.value)}
+              className="h-11 max-w-full rounded-xl border bg-background px-2">
+              {lessons.map(name=><option key={name} value={name}>{name} · {classes.get(name)?.length} 词</option>)}
+            </select>
+          </div>
+          <p className="my-2 text-sm text-muted-foreground">已学 {currentClass.filter(c=>c.last_reviewed_at).length} / {currentClass.length} 个 · 上次没记住 {currentClass.filter(c=>c.last_result==="again").length} 个</p>
+          <Button size="touch" variant="soft" className="w-full" onClick={()=>start(sortForStudy(currentClass,now))}>整课加练（{currentClass.length} 个）</Button>
+        </section>}
         <ReviewResults groups={groups} onRetry={retry} />
         {historyResults}
         <section aria-labelledby="topic-practice" className="paper mt-4 rounded-3xl p-4 sm:p-6">
@@ -495,6 +519,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
             返回
           </Button>
         </div>
+        <CheckIn cards={cards} events={history.events} now={now} loading={history.loading} error={history.isError} />
         <ReviewResults groups={groups} onRetry={retry} />
         {historyResults}
       </div>
@@ -528,6 +553,9 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
       if (enqueue) setRetryIds(ids => new Set(ids).add(current.id));
       if (rest.length === 0) setFlipped(false);
       setQueue(nextQueue);
+      if (!groups.reviewed.length && saved.last_reviewed_at) {
+        toast.success("今日打卡成功！今天又向前走了一步。", {id:"daily-checkin"});
+      }
       setDoneCount((n) => n + 1);
       if (result === "good") setCorrectCount((count) => count + 1);
       if (!nextQueue.length) void refreshReviews();
@@ -562,6 +590,7 @@ function ReviewSession({ data }: { data: ReturnType<typeof useCards> }) {
       <Progress value={(completedCount / total) * 100} className="mb-4 h-2" />
       <PracticeCard
         card={current}
+        deck={cards}
         content={{ ...details, picture: details.picture ?? pictures.get(current.word) }}
         mode={promptMode}
         flipped={flipped}

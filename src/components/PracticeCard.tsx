@@ -17,6 +17,7 @@ import { speakJa, stopSpeaking } from "@/lib/speech";
 import type { PracticeMode, studyContent } from "@/lib/study";
 
 interface PracticeCardProps {
+  deck?: readonly Card[];
   card: Card;
   content: ReturnType<typeof studyContent>;
   mode: PracticeMode;
@@ -95,7 +96,7 @@ function ListeningPrompt({
   );
 }
 
-export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeCardProps) {
+export function PracticeCard({ card, deck = [], content, mode, flipped, onFlip }: PracticeCardProps) {
   const reading = spoken(card, card.reading || card.word, "word");
   const picture = content.picture && content.picture[1] >= 2048 ? content.picture : cardArt(card) ?? content.picture ?? meaningPicture(card);
   const english = useEnglish(card, flipped);
@@ -186,7 +187,7 @@ export function PracticeCard({ card, content, mode, flipped, onFlip }: PracticeC
             )}
           </div>
         )}
-        <Contrasts key={card.id} card={card} expanded />
+        <Contrasts deck={deck} key={card.id} card={card} expanded />
         {content.note && (
           <div className="min-w-0 break-words text-sm text-muted-foreground">
             <p className="font-medium">
