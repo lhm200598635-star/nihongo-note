@@ -47,6 +47,7 @@ function preserveLocalReview(card: Card) {
 export function localCards(): Card[] { return typeof window === "undefined" ? [] : readLocal(); }
 
 export interface Repo {
+  catalog?: (page:number)=>Promise<{items: CardInput[];more:boolean;owner:boolean}>;
   list(): Promise<Card[]>;
   listReviewEvents(): Promise<ReviewEvent[]>;
   add(input: CardInput): Promise<void>;
@@ -96,6 +97,10 @@ const MAX_REVIEW_SAVE_ATTEMPTS = 3;
 
 export function cloudRepo(userId: string): Repo {
   return {
+    async catalog(page) {
+      const {fetchCatalog} = await import("./catalog.functions");
+      return fetchCatalog({data:{page}});
+    },
     async list() {
       const all: Card[] = [];
       const art: Promise<void>[] = [];

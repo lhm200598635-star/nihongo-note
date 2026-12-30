@@ -46,10 +46,12 @@ function expandIllustrations() {
   }
   if (keys.size !== 6588) throw Error("Incomplete illustration set");
   writeFileSync(dir + "/keys.json", JSON.stringify([...keys]));
+  return [...keys];
 }
 
-expandIllustrations();
+const illustrationKeys = expandIllustrations();
 export default defineConfig({
+  vite: { define: { __ILLUSTRATION_KEYS__: JSON.stringify(illustrationKeys) } },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

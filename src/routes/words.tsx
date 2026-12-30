@@ -5,6 +5,7 @@ import { useDevicePictures } from "@/lib/devicePictures";
 import { Images, Plus, Search, Trash2 } from "lucide-react";
 import { PictureGallery } from "@/components/PictureGallery";
 import { PageHeader } from "@/components/AppShell";
+import { SharedCatalog } from "@/components/SharedCatalog";
 import { WordRow } from "@/components/WordRow";
 import { LanguageCredits } from "@/components/LanguageCredits";
 import { useExtendedDictionary } from "@/lib/useEnglish";
@@ -34,7 +35,15 @@ export const Route = createFileRoute("/words")({
 
 
 function WordsPage() {
-  const { cards, loading, scope } = useCards();
+  const { cards, loading, scope, mode } = useCards();
+  const [shared,setShared]=useState(false);
+  useEffect(()=>{if(mode==="cloud" && window.location.hash==="#shared") setShared(true)},[mode]);
+  const sharedView=mode==="cloud" && shared;
+  function switchView(next:boolean){
+    stopSpeaking();
+    setShared(next);
+    window.history.replaceState(window.history.state,"",window.location.pathname+window.location.search+(next?"#shared":""));
+  }
   const { pictures: device, loadPack } = useDevicePictures(scope);
   const packInput = useRef<HTMLInputElement>(null);
   const { add, update, remove } = useCardActions();
@@ -76,8 +85,8 @@ function WordsPage() {
     <div>
       <PageHeader
         title="词库"
-        sub={`${cards.length} 个单词`}
-        right={
+        sub={sharedView?"登录后可查看共享内容":cards.length+" 个单词"}
+        right={!sharedView && (
           <Button
             size="touch"
             onClick={() => {
@@ -88,8 +97,13 @@ function WordsPage() {
             <Plus />
             添加
           </Button>
-        }
+        )}
       />
+      {mode==="cloud" && <div className="mb-4 grid grid-cols-2 gap-2" role="group" aria-label="切换词库">
+        <Button size="touch" aria-pressed={!sharedView} variant={sharedView?"soft":"default"} onClick={()=>switchView(false)}>我的词库</Button>
+        <Button size="touch" aria-pressed={sharedView} variant={sharedView?"default":"soft"} onClick={()=>switchView(true)}>共享词库</Button>
+      </div>}
+      {sharedView?<SharedCatalog scope={scope} key={scope} mine={cards}/>:<>
       <div className="relative mb-4">
         <Search className="absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -177,6 +191,7 @@ function WordsPage() {
           )}
         </ul>
       )}
+      </>}
       <LanguageCredits />
       <CardFormDialog
         open={open}
