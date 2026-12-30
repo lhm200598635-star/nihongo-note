@@ -27,7 +27,8 @@ function link(keys: string[], contrast: Contrast) {
   }
 }
 
-for (const row of pairs.trim().split("\n")) {
+const extraPairs = "辨析\t穏やか,おだやか\tおだやか\t温和、平静\t緩やか,ゆるやか\tゆるやか\t缓慢、平缓\t穏やか常形容性格或天气，緩やか常形容坡度或变化速度。\n近义\t穏やか,おだやか\tおだやか\t平和\t静か,しずか\tしずか\t安静\t穏やかな海强调风平浪静，静かな部屋强调没有噪声。\n";
+for (const row of (pairs.trim()+"\n"+extraPairs).trim().split("\n")) {
   const [kind, a, ar, az, b, br, bz, note] = row.split("\t");
   if (kind !== "近义" && kind !== "反义" && kind !== "辨析") continue;
   if (!a || !ar || !az || !b || !br || !bz || !note) continue;

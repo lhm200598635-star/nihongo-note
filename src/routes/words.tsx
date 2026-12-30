@@ -161,7 +161,7 @@ function WordsPage() {
       ) : (
         <ul className="space-y-2">
           {list.slice(0, limit).map((c) => (
-            <WordRow key={c.id} card={c} edit={edit} device={device} />
+            <WordRow deck={cards} key={c.id} card={c} edit={edit} device={device} />
           ))}
           {limit < list.length && (
             <li>

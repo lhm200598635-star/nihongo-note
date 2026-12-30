@@ -205,7 +205,14 @@ describe("daily review results", () => {
     expect(screen.getByText("按当前词卡累计作答次数计算，含重练")).toBeVisible();
     expect(screen.getByText("词库待学总数").parentElement).toHaveTextContent("60");
     expect(screen.getByText("今日计划剩余").parentElement).toHaveTextContent("50");
-    expect(screen.getByText("—")).toBeVisible();
+    expect(screen.getByText("正确率").parentElement).toHaveTextContent("—");
+    expect(screen.getByText("七天记忆保持率").parentElement).toHaveTextContent("—");
+    const next = screen.getByRole("button",{name:"下个月"});
+    expect(next).toBeDisabled();
+    fireEvent.click(screen.getByRole("button",{name:"上个月"}));
+    expect(next).toBeEnabled();
+    fireEvent.click(next);
+    expect(next).toBeDisabled();
   });
 
   it("shows a real zero after a miss and separates review words from new words", async () => {
@@ -565,28 +572,28 @@ describe("daily round size", () => {
   it.each([
     [0, 50],
     [5, 45],
-    [12, 40],
-    [42, 40],
-    [70, 40],
+    [12, 45],
+    [42, 45],
+    [70, 45],
   ])("fills the daily plan for %i due reviews with %i new words", (count, newCount) => {
     const plan = dailyPlan([...old.slice(0, count), ...fresh], now, new Set());
     expect(plan.newCards).toHaveLength(newCount);
-    expect(plan.reviews).toHaveLength(Math.min(count, 10));
+    expect(plan.reviews).toHaveLength(Math.min(count, 5));
     expect(new Set(plan.round.map((c) => c.id)).size).toBe(plan.round.length);
   });
 
   it("caps missed items even when no other words are available", () => {
     const done = fresh.slice(0, 20).map((card) => review(card, "good", now));
-    expect(dailyPlan([...done, ...old], now, new Set()).round).toHaveLength(10);
-    expect(dailyPlan(old, now, new Set()).round).toHaveLength(10);
-    expect(dailyPlan([...old, ...fresh.slice(0, 1)], now, new Set()).reviews).toHaveLength(10);
+    expect(dailyPlan([...done, ...old], now, new Set()).round).toHaveLength(5);
+    expect(dailyPlan(old, now, new Set()).round).toHaveLength(5);
+    expect(dailyPlan([...old, ...fresh.slice(0, 1)], now, new Set()).reviews).toHaveLength(5);
   });
 
-  it("reserves 25 new, 15 regular and 10 missed, including after a device switch", () => {
+  it("reserves 25 new, 20 regular and 5 missed without class or mastery cards, including after a device switch", () => {
     const regular = old.map(c => ({ ...c, id: "ok-" + c.id, last_result: "good" as const, stage: 2 }));
     const deck = [...old, ...fresh, ...regular];
     const plan = dailyPlan(deck, now, new Set());
-    expect([plan.newCards.length, plan.regular.length, plan.mistakes.length]).toEqual([25, 15, 10]);
+    expect([plan.newCards.length, plan.regular.length, plan.mistakes.length]).toEqual([25, 20, 5]);
     expect(new Set(plan.round.map(c => c.id)).size).toBe(50);
     const attempted = [plan.mistakes[0]!, plan.regular[0]!, plan.newCards[0]!];
     const remaining = deck.filter(c => !attempted.includes(c));
@@ -595,7 +602,7 @@ describe("daily round size", () => {
       id: "event-" + c.id, card_id: c.id, result: c.last_result!, reviewed_at: oldDate,
     }));
     const resumed = dailyPlan([...remaining, ...graded], now, new Set(), events);
-    expect([resumed.newCards.length, resumed.regular.length, resumed.mistakes.length]).toEqual([24, 14, 9]);
+    expect([resumed.newCards.length, resumed.regular.length, resumed.mistakes.length]).toEqual([24, 19, 4]);
     expect(resumed.round.some(c => attempted.some(a => c.id === a.id))).toBe(false);
   });
 
@@ -626,8 +633,8 @@ describe("daily round size", () => {
     expect(dailyPlan([...done.slice(0, 7), ...later], now, new Set()).round).toHaveLength(43);
     expect(dailyPlan([...done, ...later], now, new Set()).round).toHaveLength(0);
     const tomorrow = dailyPlan([...done, ...later], nextTokyoDayStart(now), new Set());
-    expect(tomorrow.reviews).toEqual(done.slice(0, 10));
-    expect(tomorrow.newCards).toEqual(later.slice(0, 40));
+    expect(tomorrow.reviews).toEqual(done.slice(0, 5));
+    expect(tomorrow.newCards).toEqual(later.slice(0, 45));
   });
 
   it("keeps introducing words over two weeks even if every answer is a miss", () => {
@@ -640,7 +647,7 @@ describe("daily round size", () => {
     for (let day = 0; day < 14; day++) {
       const plan = dailyPlan([...deck.values()], date, new Set());
       expect(plan.round.length).toBe(50);
-      expect(plan.newCards.length).toBeGreaterThanOrEqual(40);
+      expect(plan.newCards.length).toBeGreaterThanOrEqual(45);
       for (const card of plan.round) {
         if (card.last_reviewed_at) {
           const elapsed = (date.getTime() - Date.parse(card.last_reviewed_at)) / 86_400_000;

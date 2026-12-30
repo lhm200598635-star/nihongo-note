@@ -16,8 +16,10 @@ export function WordRow({
   card,
   edit,
   device,
+  deck = [],
 }: {
   card: Card;
+  deck?: readonly Card[];
   edit: (card: Card) => void;
   device?: ReadonlyMap<string, Picture>;
 }) {
@@ -80,7 +82,7 @@ export function WordRow({
               />
             </div>
           )}
-          <Contrasts card={card} expanded />
+          <Contrasts card={card} deck={deck} expanded />
           <Button
             type="button"
             variant="soft"

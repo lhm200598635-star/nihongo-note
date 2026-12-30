@@ -50,11 +50,38 @@ export type Picture = readonly [caption: string, first: number, ...rest: number[
 // Keep existing source and illustration notes intact beneath the override.
 const hints = /(?:^|\r?\n)【辅助1】([hw]*):([hw]*)(?: (\d{4,15}(?:,\d{4,15}){0,2}) ([^\r\n]{1,64}))?$/u;
 
-export function spoken(card: Pick<Card, "example_zh">, text: string, field: "word" | "example") {
+export function spoken(card: Pick<Card, "example_zh"> & Partial<Pick<Card, "example" | "reading" | "word">>, text: string, field: "word" | "example") {
   const codes = hints.exec(card.example_zh)?.[field === "word" ? 1 : 2];
-  if (!codes || codes.length !== text.split("は").length - 1) return text;
-  let index = 0;
-  return text.replace(/は/g, () => codes[index++] === "w" ? "ワ" : "ハ");
+  let sound = text;
+  if (codes && codes.length === text.split("は").length - 1) {
+    let index = 0;
+    sound = text.replace(/は/g, () => codes[index++] === "w" ? "ワ" : "ハ");
+  } else if (codes) {
+    return text; // Stale hints must never be applied to another sentence.
+  } else if (field === "word" && /^[ぁ-んー]+$/u.test(text)) {
+    if (text === "は" && (card.word === "歯" || card.word === "葉" || card.word === "刃")) return "ハ";
+    if (/^(こんにちは|こんばんは|では|それでは|わたしは|ぼくは|きょうは|は)$/.test(text))
+      return text.slice(0,-1)+"ワ";
+    if (/^(はな|はし|はる|はは|はこ|はじめる|はなす|はやい)$/.test(text)) sound = text.replace(/は/g,"ハ");
+  } else if (field === "example") {
+    // Only match known boundaries. Leave unfamiliar lexical kana to the voice.
+    sound = text.replace(/(^|[、。！？\s])(わたし|ぼく|かれ|かのじょ|きょう|あした|きのう|これ|それ|あれ|ここ|そこ|こんにち|こんばん)は/g,"$1$2ワ")
+      .replace(/(^|[、。！？\s])(はな|はし|はは)は(?=きれい|しろい|あかい|ながい|げんき|やさしい|どこ|とても)/g,(_,p:string,n:string)=>p+n.replace(/は/g,"ハ")+"ワ");
+    const written = card.example?.split("\n")[0];
+    if (card.word && card.reading && written?.startsWith(card.word+"は") &&
+        sound.startsWith(card.reading+"は") && !card.reading.endsWith("は") && !card.reading.includes("は")) {
+      sound = card.reading+"ワ"+sound.slice(card.reading.length+1);
+    }
+  }
+  if (field === "example") {
+    sound = sound.replace(/(えき|がっこう|かいしゃ|とうきょう|にほん|うち|くうこう)へ(?=いき|いく|むか|かえ|きま|ようこそ)/g,"$1エ")
+      .replace(/を(?=たべ|のみ|よみ|みま|かいま|つか|かきま|ください)/g,"オ")
+      .replace(/おなかがあいて/g,"おなかがすいて")
+      .replace(/あながひらいた/g,"あながあいた")
+      .replace(/(^|[^\d])1人(?![前分称])/g,"$1ひとり")
+      .replace(/(^|[^\d])2人(?![前分称])/g,"$1ふたり");
+  }
+  return sound;
 }
 
 export function splitPicture(value: string) {

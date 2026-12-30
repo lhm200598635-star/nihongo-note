@@ -1,11 +1,14 @@
 import { splitExampleReading, splitPicture, type Card, type ReviewEvent } from "./cards";
 import { groupTodayReviews, nextTokyoDayStart, tokyoDayStart } from "./history";
-import { isSameDay, reviewDueTime } from "./srs";
+import { courseDay, lessonDate } from "./insights";
+import { dailyDraw, MASTERED_STAGE, isSameDay, reviewDueTime } from "./srs";
 
 export const DAILY_TARGET = 50;
 export const DAILY_NEW_LIMIT = 25;
-export const DAILY_MISS_LIMIT = 10;
-export const DAILY_REVIEW_TARGET = DAILY_TARGET - DAILY_NEW_LIMIT - DAILY_MISS_LIMIT;
+export const DAILY_MISS_LIMIT = 5;
+export const COURSE_TARGET = 5;
+export const DRAW_TARGET = 5;
+export const DAILY_REVIEW_TARGET = DAILY_TARGET - DAILY_NEW_LIMIT - DAILY_MISS_LIMIT - DRAW_TARGET;
 export const PRACTICE_LIMIT = 20;
 
 export const practiceModes = [
@@ -82,7 +85,7 @@ export function studyContent(
     source: origin?.source ?? practiceSources[2],
     lesson:
       origin?.source === practiceSources[0]
-        ? origin.note
+        ? lessonDate(origin.note ?? "") ?? origin.note
             ?.replace(/^Preply\s*/i, "")
             .replace(/\s*原文$/, "")
             .trim()
@@ -135,6 +138,7 @@ export function dailyPlan(cards: readonly Card[], now: Date, newReviewed: Readon
   // Count by the result before today's first answer, including after a manual retry.
   const start = tokyoDayStart(now).getTime();
   const previous = new Map<string, ReviewEvent>();
+  const priorAnswers = new Map<string,Map<number,string>>();
   const attemptsToday = new Map<string, number>();
   for (const event of events) {
     if (!reviewedIds.has(event.card_id)) continue;
@@ -144,20 +148,30 @@ export function dailyPlan(cards: readonly Card[], now: Date, newReviewed: Readon
       attemptsToday.set(event.card_id, (attemptsToday.get(event.card_id) ?? 0) + 1);
       continue;
     }
+    const answers = priorAnswers.get(event.card_id) ?? new Map<number,string>();
+    answers.set(time,event.result);
+    priorAnswers.set(event.card_id,answers);
     const old = previous.get(event.card_id);
     if (!old || Date.parse(old.reviewed_at) < Date.parse(event.reviewed_at))
       previous.set(event.card_id, event);
   }
   let learned = 0;
   let retried = 0;
+  let learnedCourse = 0;
+  let sampled = 0;
   for (const card of reviewed) {
     const prior = previous.get(card.id);
+    const learnedBefore = learned;
     if (prior?.result === "again") retried++;
     else if (!prior) {
       const attempts = card.correct_count + card.wrong_count;
       if (newReviewed.has(card.id) || attempts === 1 || attempts === attemptsToday.get(card.id)) learned++;
       else if (isRememberedAfterMistake(card) || (card.last_result === "again" && card.wrong_count > 1)) retried++;
     }
+    if (learned > learnedBefore && courseDay(card)) learnedCourse++;
+    const answers = priorAnswers.get(card.id);
+    if (answers && answers.size >= MASTERED_STAGE && [...answers.keys()].sort((a,b)=>b-a)
+      .slice(0,MASTERED_STAGE).every(t=>answers.get(t)==="good")) sampled++;
   }
 
   const remaining = Math.max(0, DAILY_TARGET - reviewed.length);
@@ -165,9 +179,24 @@ export function dailyPlan(cards: readonly Card[], now: Date, newReviewed: Readon
   const old = due.filter(c => !isNewCard(c) && c.last_result !== "again");
   const missed = due.filter(c => c.last_result === "again");
   const reserved = Math.min(fresh.length, remaining, Math.max(0, DAILY_NEW_LIMIT - learned));
-  const mistakes = missed.slice(0, Math.min(remaining - reserved, Math.max(0, DAILY_MISS_LIMIT - retried)));
-  const regular = old.slice(0, remaining - reserved - mistakes.length);
-  const newCards = fresh.slice(0, remaining - regular.length - mistakes.length);
+  const mistakes = missed.sort((a,b) =>
+    +tokyoDayStart(new Date(reviewDueTime(a))) - +tokyoDayStart(new Date(reviewDueTime(b))) ||
+    b.wrong_count - a.wrong_count)
+    .slice(0, Math.min(remaining - reserved, Math.max(0, DAILY_MISS_LIMIT - retried)));
+  const oldSlots = Math.min(old.length, remaining - reserved - mistakes.length);
+  const mastered = old.filter(c => c.stage >= MASTERED_STAGE)
+    .sort((a,b) => dailyDraw(a.id, start) - dailyDraw(b.id, start) || a.id.localeCompare(b.id));
+  const draw = mastered.slice(0, Math.min(oldSlots, Math.max(0, DRAW_TARGET - sampled)));
+  const regular = [...old.filter(c => c.stage < MASTERED_STAGE), ...mastered.slice(draw.length)]
+    .slice(0, oldSlots - draw.length).concat(draw);
+  const slots = remaining - regular.length - mistakes.length;
+  const lessons = fresh.flatMap(card => {
+    const date = courseDay(card);
+    return date ? [{card, date}] : [];
+  }).sort((a,b) => b.date.localeCompare(a.date));
+  const course = lessons.slice(0, Math.min(slots, Math.max(0, COURSE_TARGET - learnedCourse))).map(x => x.card);
+  const classroom = new Set(lessons.map(x => x.card));
+  const newCards = [...course, ...fresh.filter(c => !classroom.has(c)), ...lessons.slice(course.length).map(x => x.card)].slice(0, slots);
 
   // Spread the missed cards through the round instead of front-loading them.
   const reviews: Card[] = [];
@@ -182,7 +211,7 @@ export function dailyPlan(cards: readonly Card[], now: Date, newReviewed: Readon
     if (reviews[i]) round.push(reviews[i]!);
     if (newCards[i]) round.push(newCards[i]!);
   }
-  return { due, reviews, regular, mistakes, newCards, round, completed: reviewed.length };
+  return { course, draw, due, reviews, regular, mistakes, newCards, round, completed: reviewed.length };
 }
 
 export function readDailyNewCards(scope: string, day: string): Set<string> {

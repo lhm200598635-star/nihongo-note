@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextIntervalDays, review, isDue, reviewDueTime, MASTERED_STAGE, type SrsState } from "./srs";
+import { dailyDraw, nextIntervalDays, review, isDue, reviewDueTime, MASTERED_STAGE, type SrsState } from "./srs";
 
 const now = new Date("2026-01-01T09:00:00Z");
 const fresh: SrsState = {
@@ -77,4 +77,9 @@ describe("spaced repetition by Tokyo calendar day", () => {
     expect(isDue({ ...manual, last_reviewed_at: null }, due)).toBe(true);
     expect(isDue({ ...manual, last_reviewed_at: "invalid" }, due)).toBe(true);
   });
+});
+
+it("keeps the mastery draw stable within a day", () => {
+  expect(dailyDraw("a", 10)).toBe(dailyDraw("a", 10));
+  expect(dailyDraw("a", 10)).not.toBe(dailyDraw("a", 11));
 });

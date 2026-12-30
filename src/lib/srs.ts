@@ -14,6 +14,14 @@ export interface SrsState {
   last_reviewed_at: string | null;
 }
 
+// Only sample already due cards. Keep the draw stable across reloads and devices.
+export function dailyDraw(id: string, date: number) {
+  let n = date;
+  for (const c of id) n = Math.imul(n ^ c.charCodeAt(0), 16777619);
+  n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+  return (n ^ (n >>> 16)) >>> 0;
+}
+
 export function nextIntervalDays(stage: number): number {
   return INTERVALS[Math.max(0, Math.min(stage, MASTERED_STAGE - 1))]!;
 }
