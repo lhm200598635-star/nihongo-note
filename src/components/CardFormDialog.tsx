@@ -70,6 +70,7 @@ export function CardFormDialog({
           {field("word", "单词 *", false, "ja")}
           {field("reading", "读音（假名）", false, "ja")}
           {field("meaning", "中文意思")}
+          <p className="text-xs leading-relaxed text-muted-foreground">仅发布账号会自动共享。私密内容请在释义中加【私密】，整张卡将不再展示。已被他人保存的副本会保留。</p>
           {field("example", "日语例句", true, "ja")}
           {v.example.trim() && (
             <div className="space-y-1.5">

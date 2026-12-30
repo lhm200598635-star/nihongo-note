@@ -31,7 +31,7 @@ function AuthPage() {
   const [msg, setMsg] = useState("");
   const { session } = useAuth();
   const navigate = useNavigate();
-  useEffect(() => { if (session) void navigate({ to: "/settings", replace: true }); }, [session, navigate]);
+  useEffect(() => { if (session) void navigate(window.location.hash === "#shared" ? {to:"/words",hash:"shared",replace:true} : { to: "/settings", replace: true }); }, [session, navigate]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setMsg("");
@@ -57,7 +57,7 @@ function AuthPage() {
 
   return (
     <div>
-      <PageHeader title={mode === "in" ? "登录" : mode === "up" ? "注册账号" : "找回密码"} sub="登录后词库保存在云端，只有你本人可以访问" />
+      <PageHeader title={mode === "in" ? "登录" : mode === "up" ? "注册账号" : "找回密码"} sub="登录后可以浏览共享词库。个人学习记录独立保存，普通账号添加的词仅自己可见。" />
       <form onSubmit={submit} className="paper space-y-4 rounded-3xl p-5">
         <div className="space-y-1.5">
           <Label htmlFor="email">邮箱</Label>
